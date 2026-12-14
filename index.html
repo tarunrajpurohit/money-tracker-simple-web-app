@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Pocket Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+            <rect x="2.25" y="2.25" width="13.5" height="13.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="6" y1="2.25" x2="6" y2="15.75" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="8.75" y1="6.75" x2="12.75" y2="6.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8.75" y1="10.25" x2="12.75" y2="10.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-name">Pocket Ledger</span>
+      </div>
+
+      <div class="topbar-actions">
+        <select id="currencySelect" class="select-control" aria-label="Currency">
+          <option value="USD">USD ($)</option>
+          <option value="INR">INR (₹)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+        <button type="button" id="clearAllBtn" class="btn btn-ghost" hidden>Clear</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="summary-grid" aria-label="Balance overview">
+        <article class="card net-card">
+          <div class="stat-block">
+            <span class="stat-label">Net balance</span>
+            <div class="net-figure" id="netBalanceValue">$0.00</div>
+          </div>
+
+          <div class="balance-bar-wrap" aria-label="Money owned versus debt">
+            <div class="balance-bar-track">
+              <div class="balance-bar-own" id="barOwn"></div>
+              <div class="balance-bar-debt" id="barDebt"></div>
+            </div>
+            <div class="balance-legend">
+              <span class="legend-item">
+                <span class="dot dot-own" aria-hidden="true"></span>
+                <span>I own</span>
+                <span class="legend-pct" id="ownPctText">0%</span>
+              </span>
+              <span class="legend-item">
+                <span class="dot dot-debt" aria-hidden="true"></span>
+                <span>Debt</span>
+                <span class="legend-pct" id="debtPctText">0%</span>
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <div class="side-stats">
+          <article class="card stat-card">
+            <div class="stat-card-head">
+              <span class="dot dot-own" aria-hidden="true"></span>
+              <span class="stat-label">I own</span>
+            </div>
+            <div class="stat-figure text-own" id="totalOwnValue">$0.00</div>
+          </article>
+
+          <article class="card stat-card">
+            <div class="stat-card-head">
+              <span class="dot dot-debt" aria-hidden="true"></span>
+              <span class="stat-label">Debt</span>
+            </div>
+            <div class="stat-figure text-debt" id="totalDebtValue">$0.00</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="entry-section" aria-label="Add entry">
+        <form id="entryForm" class="card entry-form" novalidate>
+          <div class="type-switch" role="radiogroup" aria-label="Entry type">
+            <button type="button" class="type-option is-active" data-type="own" role="radio" aria-checked="true">
+              <span class="dot dot-own" aria-hidden="true"></span>
+              <span>I own</span>
+            </button>
+            <button type="button" class="type-option" data-type="debt" role="radio" aria-checked="false">
+              <span class="dot dot-debt" aria-hidden="true"></span>
+              <span>Debt</span>
+            </button>
+          </div>
+
+          <div class="field-group field-title">
+            <label for="entryTitle" class="sr-only">Title</label>
+            <input
+              type="text"
+              id="entryTitle"
+              name="title"
+              class="input-control"
+              placeholder="Title"
+              maxlength="80"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <div class="field-group field-group-name">
+            <label for="entryGroup" class="sr-only">Group</label>
+            <input
+              type="text"
+              id="entryGroup"
+              name="group"
+              class="input-control"
+              placeholder="Group"
+              list="groupSuggestions"
+              maxlength="40"
+              autocomplete="off"
+            >
+            <datalist id="groupSuggestions"></datalist>
+          </div>
+
+          <div class="field-group field-amount">
+            <label for="entryAmount" class="sr-only">Amount</label>
+            <input
+              type="number"
+              id="entryAmount"
+              name="amount"
+              class="input-control input-mono"
+              placeholder="0.00"
+              step="0.01"
+              min="0.01"
+              inputmode="decimal"
+              required
+            >
+          </div>
+
+          <button type="submit" class="btn btn-primary add-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>Add</span>
+          </button>
+        </form>
+        <p class="form-error" id="formError" role="alert" aria-live="polite" hidden></p>
+      </section>
+
+      <section class="ledger-section" aria-label="Ledger entries">
+        <div class="card ledger-card">
+          <div class="ledger-toolbar">
+            <div class="filter-tabs" role="tablist" aria-label="Filter entries">
+              <button type="button" class="filter-tab is-active" data-filter="all" role="tab" aria-selected="true">
+                <span>All</span>
+                <span class="tab-count" id="countAll">0</span>
+              </button>
+              <button type="button" class="filter-tab" data-filter="own" role="tab" aria-selected="false">
+                <span>I own</span>
+                <span class="tab-count" id="countOwn">0</span>
+              </button>
+              <button type="button" class="filter-tab" data-filter="debt" role="tab" aria-selected="false">
+                <span>Debt</span>
+                <span class="tab-count" id="countDebt">0</span>
+              </button>
+            </div>
+
+            <div class="search-box">
+              <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <label for="searchInput" class="sr-only">Search</label>
+              <input
+                type="search"
+                id="searchInput"
+                class="input-control search-input"
+                placeholder="Search"
+                autocomplete="off"
+              >
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-type">Type</th>
+                  <th scope="col" class="col-title">Title</th>
+                  <th scope="col" class="col-amount">Amount</th>
+                  <th scope="col" class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody"></tbody>
+              <tfoot id="ledgerFoot" hidden>
+                <tr class="ledger-total-row">
+                  <td colspan="2" class="total-label" id="filteredTotalLabel">Total</td>
+                  <td class="col-amount total-figure" id="filteredTotalValue">$0.00</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="empty-state" id="emptyState" hidden>
+            <p class="empty-title" id="emptyTitle">No entries yet</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="undoToast" role="status" aria-live="polite" hidden>
+    <span class="toast-text" id="toastText">Removed</span>
+    <button type="button" class="toast-action" id="undoBtn">Undo</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

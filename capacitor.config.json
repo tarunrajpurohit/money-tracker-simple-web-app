@@ -1,0 +1,6 @@
+{
+  "appId": "com.tarunrajpurohit.pocketledger",
+  "appName": "Pocket Ledger",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
