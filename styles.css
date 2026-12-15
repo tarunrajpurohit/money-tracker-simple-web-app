@@ -24,8 +24,8 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Depth & radii */
-  --shadow-card: 0 1px 2px rgba(31, 27, 22, 0.04);
-  --shadow-float: 0 8px 24px rgba(31, 27, 22, 0.08);
+  --shadow-card: 0 1px 2px rgba(31, 27, 22, 0.02);
+  --shadow-float: 0 3px 10px rgba(31, 27, 22, 0.05);
   --radius-card: 16px;
   --radius-control: 8px;
   --radius-track: 10px;
@@ -370,7 +370,7 @@ body {
 .type-option.is-active {
   background-color: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.06);
+  box-shadow: 0 1px 1px rgba(31, 27, 22, 0.03);
 }
 
 .type-option:active {
@@ -534,7 +534,7 @@ body {
 .filter-tab.is-active {
   background-color: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.06);
+  box-shadow: 0 1px 1px rgba(31, 27, 22, 0.03);
 }
 
 .tab-count {
@@ -1091,7 +1091,7 @@ body {
     display: block;
     position: fixed;
     inset: 0;
-    background-color: rgba(31, 27, 22, 0.36);
+    background-color: rgba(31, 27, 22, 0.24);
     z-index: 45;
   }
 
@@ -1105,7 +1105,7 @@ body {
     border-top: 1px solid var(--hairline-strong);
     border-radius: 20px 20px 0 0;
     padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -12px 32px rgba(31, 27, 22, 0.14);
+    box-shadow: 0 -4px 14px rgba(31, 27, 22, 0.06);
     transform: translateY(105%);
     transition: transform 240ms var(--ease);
     gap: 12px;
@@ -1183,7 +1183,7 @@ body {
     border-radius: 16px;
     background-color: var(--text-primary);
     color: var(--bg-surface);
-    box-shadow: 0 6px 20px rgba(31, 27, 22, 0.22);
+    box-shadow: 0 2px 8px rgba(31, 27, 22, 0.1);
     display: inline-flex;
     align-items: center;
     justify-content: center;
