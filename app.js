@@ -107,6 +107,20 @@
   const goalsList = document.getElementById("goalsList");
   const goalsEmptyState = document.getElementById("goalsEmptyState");
 
+  // DOM references — Goal SIP Planner
+  const sipToggleBtn = document.getElementById("sipToggleBtn");
+  const sipPlannerBody = document.getElementById("sipPlannerBody");
+  const sipPreviewLine = document.getElementById("sipPreviewLine");
+  const sipGoalSelect = document.getElementById("sipGoalSelect");
+  const sipTargetInput = document.getElementById("sipTargetInput");
+  const sipYearsInput = document.getElementById("sipYearsInput");
+  const sipRateInput = document.getElementById("sipRateInput");
+  const sipMonthlyValue = document.getElementById("sipMonthlyValue");
+  const sipInvestedBar = document.getElementById("sipInvestedBar");
+  const sipInvestedMeta = document.getElementById("sipInvestedMeta");
+  const sipReturnsMeta = document.getElementById("sipReturnsMeta");
+  const sipCreateGoalBtn = document.getElementById("sipCreateGoalBtn");
+
   // DOM references — Bottom Sheet & Shared Overlays
   const entrySection = document.getElementById("entrySection");
   const sheetBackdrop = document.getElementById("sheetBackdrop");
@@ -1730,6 +1744,9 @@
 
     goalsList.textContent = "";
 
+    syncSipGoalOptions();
+    renderSipPlanner();
+
     if (goals.length === 0) {
       goalsEmptyState.hidden = false;
       return;
@@ -1740,6 +1757,114 @@
     for (const goal of goals) {
       goalsList.appendChild(buildGoalCard(goal));
     }
+  }
+
+  function syncSipGoalOptions() {
+    if (!sipGoalSelect) return;
+    const prev = sipGoalSelect.value;
+    sipGoalSelect.textContent = "";
+    const customOpt = document.createElement("option");
+    customOpt.value = "";
+    customOpt.textContent = "Custom target";
+    sipGoalSelect.appendChild(customOpt);
+
+    for (const goal of goals) {
+      const opt = document.createElement("option");
+      opt.value = goal.id;
+      const rem = Math.max(0, goal.target - goal.saved);
+      opt.textContent =
+        goal.title + " (" + formatMoney(rem > 0 ? rem : goal.target) + ")";
+      sipGoalSelect.appendChild(opt);
+    }
+
+    if (prev && goals.some((g) => g.id === prev)) {
+      sipGoalSelect.value = prev;
+    } else {
+      sipGoalSelect.value = "";
+    }
+  }
+
+  function renderSipPlanner() {
+    if (!sipTargetInput || !sipYearsInput || !sipRateInput) return;
+    const target = Number.parseFloat(sipTargetInput.value);
+    const years = Number.parseFloat(sipYearsInput.value);
+    const rate = Number.parseFloat(sipRateInput.value);
+
+    if (sipCreateGoalBtn && sipGoalSelect) {
+      sipCreateGoalBtn.hidden = Boolean(sipGoalSelect.value);
+    }
+
+    if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(years) || years <= 0) {
+      if (sipMonthlyValue) sipMonthlyValue.textContent = formatMoney(0) + " / mo";
+      if (sipInvestedMeta) sipInvestedMeta.textContent = "Invested: " + formatMoney(0);
+      if (sipReturnsMeta) sipReturnsMeta.textContent = "Returns: " + formatMoney(0);
+      if (sipInvestedBar) sipInvestedBar.style.transform = "scaleX(0)";
+      if (sipPreviewLine) sipPreviewLine.textContent = "Calculate monthly savings for any goal";
+      return;
+    }
+
+    const months = Math.max(1, Math.round(years * 12));
+    const safeRate = Number.isFinite(rate) && rate >= 0 ? rate : 0;
+    const monthlyRate = safeRate / 12 / 100;
+
+    let monthly = 0;
+    if (monthlyRate === 0) {
+      monthly = target / months;
+    } else {
+      const factor = Math.pow(1 + monthlyRate, months) - 1;
+      monthly = factor > 0 ? (target * monthlyRate) / factor : target / months;
+    }
+
+    const invested = monthly * months;
+    const returns = Math.max(0, target - invested);
+    const investedRatio = target > 0 ? Math.min(1, invested / target) : 0;
+
+    if (sipMonthlyValue) sipMonthlyValue.textContent = formatMoney(Math.ceil(monthly)) + " / mo";
+    if (sipInvestedMeta) sipInvestedMeta.textContent = "Invested: " + formatMoney(Math.round(invested));
+    if (sipReturnsMeta) sipReturnsMeta.textContent = "Returns: " + formatMoney(Math.round(returns));
+    if (sipInvestedBar) sipInvestedBar.style.transform = `scaleX(${investedRatio.toFixed(4)})`;
+    if (sipPreviewLine) {
+      sipPreviewLine.textContent =
+        formatMoney(Math.ceil(monthly)) + " / mo for " + years + " yr @ " + safeRate + "%";
+    }
+  }
+
+  if (sipToggleBtn && sipPlannerBody) {
+    sipToggleBtn.addEventListener("click", () => {
+      const willOpen = sipPlannerBody.hidden;
+      sipPlannerBody.hidden = !willOpen;
+      sipToggleBtn.textContent = willOpen ? "Hide" : "Open";
+      sipToggleBtn.setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) renderSipPlanner();
+    });
+  }
+
+  if (sipGoalSelect) {
+    sipGoalSelect.addEventListener("change", () => {
+      const selected = goals.find((g) => g.id === sipGoalSelect.value);
+      if (selected && sipTargetInput) {
+        const rem = Math.max(0, selected.target - selected.saved);
+        sipTargetInput.value = String(Math.round(rem > 0 ? rem : selected.target));
+      }
+      renderSipPlanner();
+    });
+  }
+
+  [sipTargetInput, sipYearsInput, sipRateInput].forEach((input) => {
+    if (!input) return;
+    input.addEventListener("input", renderSipPlanner);
+  });
+
+  if (sipCreateGoalBtn) {
+    sipCreateGoalBtn.addEventListener("click", () => {
+      const target = Number.parseFloat(sipTargetInput ? sipTargetInput.value : "");
+      entryGroupInput.value = "";
+      entrySavedInput.value = "";
+      openSheet("goal");
+      if (Number.isFinite(target) && target > 0) {
+        entryAmountInput.value = String(Math.round(target));
+      }
+    });
   }
 
   function buildGoalCard(goal) {
