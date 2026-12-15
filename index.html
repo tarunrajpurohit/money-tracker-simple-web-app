@@ -130,22 +130,24 @@
               <button type="button" id="exportCsvBtn" class="btn btn-primary">Download CSV</button>
               <button type="button" id="copyCsvBtn" class="btn btn-secondary">Copy CSV</button>
               <button type="button" id="sampleCsvBtn" class="btn btn-secondary">Sample CSV</button>
+              <button type="button" id="exportJsonBtn" class="btn btn-secondary">Download JSON</button>
+              <button type="button" id="shareJsonBtn" class="btn btn-secondary">Share Backup</button>
             </div>
           </article>
 
           <article class="card backup-card">
             <div class="backup-head">
-              <span class="stat-label">Import CSV</span>
+              <span class="stat-label">Import CSV / JSON</span>
               <label class="btn btn-secondary file-btn">
                 <span>Choose file</span>
-                <input type="file" id="importFileInput" accept=".csv,text/csv" hidden>
+                <input type="file" id="importFileInput" accept=".csv,text/csv,.json,application/json" hidden>
               </label>
             </div>
             <textarea
               id="importTextarea"
               class="input-control import-textarea"
               rows="5"
-              placeholder="section,title,group,amount,saved,date"
+              placeholder="Paste CSV or JSON backup..."
               spellcheck="false"
             ></textarea>
             <div class="import-footer">
@@ -156,6 +158,30 @@
               <button type="button" id="importApplyBtn" class="btn btn-primary">Import</button>
             </div>
             <p class="backup-status" id="backupStatus" role="status" aria-live="polite" hidden></p>
+          </article>
+
+          <article class="card backup-card" aria-label="Preferences">
+            <div class="backup-head">
+              <span class="stat-label">Preferences</span>
+            </div>
+            <div class="pref-row">
+              <span class="pref-label">Currency</span>
+              <div class="mode-switch" role="radiogroup" aria-label="Currency">
+                <button type="button" class="mode-option" data-currency="₹" role="radio" aria-checked="false">₹</button>
+                <button type="button" class="mode-option" data-currency="$" role="radio" aria-checked="false">$</button>
+                <button type="button" class="mode-option" data-currency="€" role="radio" aria-checked="false">€</button>
+                <button type="button" class="mode-option" data-currency="£" role="radio" aria-checked="false">£</button>
+                <button type="button" class="mode-option" data-currency="" role="radio" aria-checked="false">None</button>
+              </div>
+            </div>
+            <div class="pref-row">
+              <span class="pref-label">Theme</span>
+              <div class="mode-switch" role="radiogroup" aria-label="Theme">
+                <button type="button" class="mode-option" data-theme-choice="system" role="radio" aria-checked="false">System</button>
+                <button type="button" class="mode-option" data-theme-choice="light" role="radio" aria-checked="false">Light</button>
+                <button type="button" class="mode-option" data-theme-choice="dark" role="radio" aria-checked="false">Dark</button>
+              </div>
+            </div>
           </article>
 
           <article class="card backup-card" aria-label="App lock settings">
@@ -185,6 +211,13 @@
             <span class="stat-label">This month</span>
             <div class="pair-figure" id="expensesMonthValue">0</div>
           </div>
+        </section>
+
+        <section class="card chart-card" id="expensesChartCard" aria-label="Monthly breakdown" hidden>
+          <div class="chart-head">
+            <span class="stat-label">This month by category</span>
+          </div>
+          <div class="chart-bars" id="expensesChartBars"></div>
         </section>
 
         <section class="ledger-section" aria-label="Expenses list">
@@ -307,6 +340,27 @@
           autocomplete="off"
         >
         <datalist id="groupSuggestions"></datalist>
+        <div class="category-chips" id="expenseCategoryChips" hidden></div>
+      </div>
+
+      <div class="field-group field-ledger-extras" id="sheetLedgerExtras">
+        <input
+          type="date"
+          id="entryDueDate"
+          name="dueDate"
+          class="input-control input-date"
+          aria-label="Due date (optional)"
+          title="Due date (optional)"
+        >
+        <input
+          type="text"
+          id="entryNote"
+          name="note"
+          class="input-control"
+          placeholder="Note (optional)"
+          maxlength="120"
+          autocomplete="off"
+        >
       </div>
 
       <div class="field-group field-saved" id="sheetSavedWrap" hidden>

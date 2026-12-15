@@ -37,6 +37,28 @@
   --dur-enter: 240ms;
 }
 
+html[data-theme="dark"] {
+  --bg-page: #0f1115;
+  --bg-surface: #171a21;
+  --bg-raised: #21252f;
+  --bg-hover: #1d212a;
+
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+
+  --text-primary: #f3f4f6;
+  --text-secondary: #d1d5db;
+  --text-muted: #9ca3af;
+
+  --own: #22c55e;
+  --own-soft: rgba(34, 197, 94, 0.14);
+  --debt: #ef4444;
+  --debt-soft: rgba(239, 68, 68, 0.14);
+  --accent: #3b82f6;
+
+  --shadow-float: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+
 *,
 *::before,
 *::after {
@@ -379,7 +401,7 @@ body {
 }
 
 .btn-primary:hover {
-  background-color: #1f2937;
+  opacity: 0.9;
 }
 
 .btn-secondary {
@@ -388,7 +410,7 @@ body {
 }
 
 .btn-secondary:hover {
-  background-color: #e5e7eb;
+  background-color: var(--hairline-strong);
 }
 
 .btn-ghost {
@@ -1445,6 +1467,139 @@ body {
 .pin-key-text:hover {
   background-color: var(--bg-raised);
   color: var(--text-primary);
+}
+
+/* Preferences */
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pref-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Expense Category Chips */
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.category-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background-color: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.category-chip:hover {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.category-chip.is-active {
+  background-color: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-surface);
+}
+
+/* Ledger Extras (Due Date + Note) */
+.field-ledger-extras {
+  display: grid;
+  grid-template-columns: 136px 1fr;
+  gap: 8px;
+}
+
+.input-date {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  padding: 0 8px;
+  color-scheme: light dark;
+}
+
+.entry-submeta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--text-muted);
+}
+
+.entry-due-overdue {
+  color: var(--debt);
+  font-weight: 500;
+}
+
+/* Monthly Expense Breakdown Chart */
+.chart-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chart-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chart-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.chart-cat {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.chart-val {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.chart-track {
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--bg-raised);
+  overflow: hidden;
+}
+
+.chart-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--debt);
+  transition: width 240ms var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
