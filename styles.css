@@ -119,35 +119,6 @@ body {
   gap: 12px;
 }
 
-.currency-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.currency-label {
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.select-control {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--hairline-strong);
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-}
-
-.select-control:hover {
-  background-color: var(--bg-hover);
-}
-
 /* Main content entrance */
 .main-content {
   padding-top: 24px;

@@ -2,19 +2,10 @@
   "use strict";
 
   const STORAGE_KEY = "pocket_ledger_entries_v1";
-  const CURRENCY_KEY = "pocket_ledger_currency_v1";
   const COLLAPSED_KEY = "pocket_ledger_collapsed_v1";
-
-  const CURRENCIES = {
-    USD: { locale: "en-US", currency: "USD" },
-    INR: { locale: "en-IN", currency: "INR" },
-    EUR: { locale: "de-DE", currency: "EUR" },
-    GBP: { locale: "en-GB", currency: "GBP" }
-  };
 
   // State
   let entries = loadEntries();
-  let currencyCode = loadCurrency();
   let collapsedGroups = loadCollapsedGroups();
   let selectedEntryType = "own";
   let activeFilter = "all";
@@ -27,7 +18,6 @@
   let isClearArmed = false;
 
   // DOM references
-  const currencySelect = document.getElementById("currencySelect");
   const clearAllBtn = document.getElementById("clearAllBtn");
 
   const netBalanceValue = document.getElementById("netBalanceValue");
@@ -107,23 +97,6 @@
     }
   }
 
-  function loadCurrency() {
-    try {
-      const saved = localStorage.getItem(CURRENCY_KEY);
-      return saved && CURRENCIES[saved] ? saved : "USD";
-    } catch {
-      return "USD";
-    }
-  }
-
-  function saveCurrency(code) {
-    try {
-      localStorage.setItem(CURRENCY_KEY, code);
-    } catch {
-      // Ignore quota errors
-    }
-  }
-
   function loadCollapsedGroups() {
     try {
       const raw = localStorage.getItem(COLLAPSED_KEY);
@@ -151,11 +124,9 @@
   }
 
   function formatMoney(amount, includeNegative = false) {
-    const cfg = CURRENCIES[currencyCode] || CURRENCIES.USD;
     const whole = Math.trunc(Math.abs(amount));
-    const formatted = new Intl.NumberFormat(cfg.locale, {
-      style: "currency",
-      currency: cfg.currency,
+    const formatted = new Intl.NumberFormat(undefined, {
+      style: "decimal",
       minimumFractionDigits: 0,
       maximumFractionDigits: 0
     }).format(whole);
@@ -917,13 +888,6 @@
   searchInput.addEventListener("input", () => {
     searchQuery = searchInput.value;
     renderTable();
-  });
-
-  currencySelect.value = currencyCode;
-  currencySelect.addEventListener("change", () => {
-    currencyCode = currencySelect.value;
-    saveCurrency(currencyCode);
-    renderAll();
   });
 
   undoBtn.addEventListener("click", () => {
