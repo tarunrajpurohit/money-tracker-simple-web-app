@@ -630,10 +630,6 @@ body {
   border-bottom-color: transparent;
 }
 
-.col-type {
-  width: 128px;
-}
-
 .col-title {
   width: auto;
 }
@@ -663,13 +659,10 @@ body {
   cursor: default;
 }
 
-.group-toggle {
-  display: inline-flex;
+.group-heading {
+  display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
 }
 
 .group-chevron {
@@ -684,12 +677,6 @@ body {
   transform: rotate(90deg);
 }
 
-.group-heading {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .group-name {
   font-weight: 500;
   color: var(--text-primary);
@@ -702,14 +689,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.ledger-table tbody tr.is-grouped-child td.col-type {
-  padding-left: 36px;
+.ledger-table tbody tr.is-grouped-child td.col-title {
+  padding-left: 44px;
 }
 
 .edit-title-stack {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.edit-title-stack .edit-select {
+  flex-shrink: 0;
 }
 
 .edit-title-stack .edit-input-title {
@@ -720,6 +711,17 @@ body {
 .edit-title-stack .edit-input-group {
   width: 132px;
   flex-shrink: 0;
+}
+
+.group-edit-stack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-edit-stack .edit-input {
+  flex: 1 1 auto;
+  min-width: 120px;
 }
 
 .type-cell {
@@ -995,8 +997,8 @@ body {
     padding-right: 12px;
   }
 
-  .ledger-table tbody tr.is-grouped-child td.col-type {
-    padding-left: 24px;
+  .ledger-table tbody tr.is-grouped-child td.col-title {
+    padding-left: 36px;
   }
 
   .edit-title-stack {
@@ -1006,10 +1008,6 @@ body {
 
   .edit-title-stack .edit-input-group {
     width: 100%;
-  }
-
-  .col-type {
-    width: 96px;
   }
 
   .col-amount {

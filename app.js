@@ -150,18 +150,17 @@
     return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
   }
 
-  function formatMoney(amount, signed = false) {
+  function formatMoney(amount, includeNegative = false) {
     const cfg = CURRENCIES[currencyCode] || CURRENCIES.USD;
-    const formatter = new Intl.NumberFormat(cfg.locale, {
+    const whole = Math.trunc(Math.abs(amount));
+    const formatted = new Intl.NumberFormat(cfg.locale, {
       style: "currency",
       currency: cfg.currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-    const absFormatted = formatter.format(Math.abs(amount));
-    if (amount < 0) return "-" + absFormatted;
-    if (signed && amount > 0) return "+" + absFormatted;
-    return absFormatted;
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(whole);
+    if (includeNegative && amount < 0) return "-" + formatted;
+    return formatted;
   }
 
   function makeIcon(paths, extraClass = "") {
@@ -263,7 +262,7 @@
     const net = totalOwn - totalDebt;
     const gross = totalOwn + totalDebt;
 
-    netBalanceValue.textContent = formatMoney(net);
+    netBalanceValue.textContent = formatMoney(net, true);
     netBalanceValue.classList.toggle("is-positive", net > 0);
     netBalanceValue.classList.toggle("is-negative", net < 0);
 
@@ -372,15 +371,20 @@
       }
     }
 
+    filteredTotalValue.classList.remove("amount-own", "amount-debt");
     if (activeFilter === "own") {
       filteredTotalLabel.textContent = "Total";
       filteredTotalValue.textContent = formatMoney(visibleSum);
+      filteredTotalValue.classList.add("amount-own");
     } else if (activeFilter === "debt") {
       filteredTotalLabel.textContent = "Total";
-      filteredTotalValue.textContent = formatMoney(-visibleSum);
+      filteredTotalValue.textContent = formatMoney(visibleSum);
+      filteredTotalValue.classList.add("amount-debt");
     } else {
       filteredTotalLabel.textContent = "Net";
       filteredTotalValue.textContent = formatMoney(visibleNet);
+      if (visibleNet > 0) filteredTotalValue.classList.add("amount-own");
+      else if (visibleNet < 0) filteredTotalValue.classList.add("amount-debt");
     }
   }
 
@@ -389,31 +393,21 @@
     tr.className = "group-row" + (isExpanded ? " is-expanded" : "");
     tr.dataset.groupKey = bucket.key;
 
-    // Type + chevron
-    const tdType = document.createElement("td");
-    tdType.className = "col-type";
-    const toggleWrap = document.createElement("span");
-    toggleWrap.className = "group-toggle";
-    const dot = document.createElement("span");
-    dot.className = "dot " + (bucket.type === "own" ? "dot-own" : "dot-debt");
-    dot.setAttribute("aria-hidden", "true");
-    const typeLabel = document.createElement("span");
-    typeLabel.textContent = bucket.type === "own" ? "I own" : "Debt";
-    toggleWrap.append(ICONS.chevron(), dot, typeLabel);
-    tdType.appendChild(toggleWrap);
-
-    // Group name + count
+    // Chevron + dot + group name + count
     const tdTitle = document.createElement("td");
     tdTitle.className = "col-title";
     const heading = document.createElement("span");
     heading.className = "group-heading";
+    const dot = document.createElement("span");
+    dot.className = "dot " + (bucket.type === "own" ? "dot-own" : "dot-debt");
+    dot.setAttribute("aria-hidden", "true");
     const nameSpan = document.createElement("span");
     nameSpan.className = "group-name";
     nameSpan.textContent = bucket.name;
     const countSpan = document.createElement("span");
     countSpan.className = "group-count";
     countSpan.textContent = String(bucket.items.length);
-    heading.append(nameSpan, countSpan);
+    heading.append(ICONS.chevron(), dot, nameSpan, countSpan);
     tdTitle.appendChild(heading);
 
     // Subtotal
@@ -422,8 +416,7 @@
     const amountSpan = document.createElement("span");
     amountSpan.className =
       "amount-value " + (bucket.type === "own" ? "amount-own" : "amount-debt");
-    amountSpan.textContent =
-      bucket.type === "own" ? formatMoney(bucket.subtotal, true) : formatMoney(-bucket.subtotal);
+    amountSpan.textContent = formatMoney(bucket.subtotal);
     tdAmount.appendChild(amountSpan);
 
     // Actions
@@ -482,7 +475,7 @@
       renderTable();
     });
 
-    tr.append(tdType, tdTitle, tdAmount, tdActions);
+    tr.append(tdTitle, tdAmount, tdActions);
     return tr;
   }
 
@@ -491,20 +484,13 @@
     tr.className = "group-row is-editing" + (isExpanded ? " is-expanded" : "");
     tr.dataset.groupKey = bucket.key;
 
-    const tdType = document.createElement("td");
-    tdType.className = "col-type";
-    const toggleWrap = document.createElement("span");
-    toggleWrap.className = "group-toggle";
+    const tdTitle = document.createElement("td");
+    tdTitle.className = "col-title";
+    const stack = document.createElement("div");
+    stack.className = "group-edit-stack";
     const dot = document.createElement("span");
     dot.className = "dot " + (bucket.type === "own" ? "dot-own" : "dot-debt");
     dot.setAttribute("aria-hidden", "true");
-    const typeLabel = document.createElement("span");
-    typeLabel.textContent = bucket.type === "own" ? "I own" : "Debt";
-    toggleWrap.append(ICONS.chevron(), dot, typeLabel);
-    tdType.appendChild(toggleWrap);
-
-    const tdTitle = document.createElement("td");
-    tdTitle.className = "col-title";
     const nameInput = document.createElement("input");
     nameInput.type = "text";
     nameInput.className = "edit-input";
@@ -512,15 +498,15 @@
     nameInput.maxLength = 40;
     nameInput.placeholder = "Group";
     nameInput.setAttribute("aria-label", "Rename group");
-    tdTitle.appendChild(nameInput);
+    stack.append(ICONS.chevron(), dot, nameInput);
+    tdTitle.appendChild(stack);
 
     const tdAmount = document.createElement("td");
     tdAmount.className = "col-amount";
     const amountSpan = document.createElement("span");
     amountSpan.className =
       "amount-value " + (bucket.type === "own" ? "amount-own" : "amount-debt");
-    amountSpan.textContent =
-      bucket.type === "own" ? formatMoney(bucket.subtotal, true) : formatMoney(-bucket.subtotal);
+    amountSpan.textContent = formatMoney(bucket.subtotal);
     tdAmount.appendChild(amountSpan);
 
     const tdActions = document.createElement("td");
@@ -587,7 +573,7 @@
     actionsWrap.append(saveBtn, cancelBtn);
     tdActions.appendChild(actionsWrap);
 
-    tr.append(tdType, tdTitle, tdAmount, tdActions);
+    tr.append(tdTitle, tdAmount, tdActions);
 
     requestAnimationFrame(() => {
       nameInput.focus();
@@ -602,18 +588,6 @@
     if (isGroupedChild) tr.className = "is-grouped-child";
     tr.dataset.id = entry.id;
 
-    const tdType = document.createElement("td");
-    tdType.className = "col-type";
-    const typeWrap = document.createElement("span");
-    typeWrap.className = "type-cell";
-    const dot = document.createElement("span");
-    dot.className = "dot " + (entry.type === "own" ? "dot-own" : "dot-debt");
-    dot.setAttribute("aria-hidden", "true");
-    const typeText = document.createElement("span");
-    typeText.textContent = entry.type === "own" ? "I own" : "Debt";
-    typeWrap.append(dot, typeText);
-    tdType.appendChild(typeWrap);
-
     const tdTitle = document.createElement("td");
     tdTitle.className = "col-title";
     const titleSpan = document.createElement("span");
@@ -626,8 +600,7 @@
     const amountSpan = document.createElement("span");
     amountSpan.className =
       "amount-value " + (entry.type === "own" ? "amount-own" : "amount-debt");
-    amountSpan.textContent =
-      entry.type === "own" ? formatMoney(entry.amount, true) : formatMoney(-entry.amount);
+    amountSpan.textContent = formatMoney(entry.amount);
     tdAmount.appendChild(amountSpan);
 
     const tdActions = document.createElement("td");
@@ -659,7 +632,7 @@
       startEditing(entry.id);
     });
 
-    tr.append(tdType, tdTitle, tdAmount, tdActions);
+    tr.append(tdTitle, tdAmount, tdActions);
     return tr;
   }
 
@@ -668,12 +641,14 @@
     tr.className = "is-editing" + (isGroupedChild ? " is-grouped-child" : "");
     tr.dataset.id = entry.id;
 
-    const tdType = document.createElement("td");
-    tdType.className = "col-type";
+    const tdTitle = document.createElement("td");
+    tdTitle.className = "col-title";
+    const titleStack = document.createElement("div");
+    titleStack.className = "edit-title-stack";
+
     const select = document.createElement("select");
     select.className = "edit-select";
     select.setAttribute("aria-label", "Edit entry type");
-
     const optOwn = document.createElement("option");
     optOwn.value = "own";
     optOwn.textContent = "I own";
@@ -682,12 +657,6 @@
     optDebt.textContent = "Debt";
     select.append(optOwn, optDebt);
     select.value = entry.type;
-    tdType.appendChild(select);
-
-    const tdTitle = document.createElement("td");
-    tdTitle.className = "col-title";
-    const titleStack = document.createElement("div");
-    titleStack.className = "edit-title-stack";
 
     const titleInput = document.createElement("input");
     titleInput.type = "text";
@@ -718,7 +687,7 @@
     groupInput.setAttribute("list", rowDatalistId);
     groupInput.setAttribute("aria-label", "Edit group");
 
-    titleStack.append(titleInput, groupInput, rowDatalist);
+    titleStack.append(select, titleInput, groupInput, rowDatalist);
     tdTitle.appendChild(titleStack);
 
     const tdAmount = document.createElement("td");
@@ -726,8 +695,8 @@
     const amountInput = document.createElement("input");
     amountInput.type = "number";
     amountInput.className = "edit-input edit-input-amount";
-    amountInput.value = entry.amount.toFixed(2);
-    amountInput.step = "0.01";
+    amountInput.value = String(Math.trunc(entry.amount) || entry.amount);
+    amountInput.step = "any";
     amountInput.min = "0.01";
     amountInput.inputMode = "decimal";
     amountInput.setAttribute("aria-label", "Edit amount");
@@ -809,7 +778,7 @@
     actionsWrap.append(saveBtn, cancelBtn);
     tdActions.appendChild(actionsWrap);
 
-    tr.append(tdType, tdTitle, tdAmount, tdActions);
+    tr.append(tdTitle, tdAmount, tdActions);
 
     requestAnimationFrame(() => {
       titleInput.focus();

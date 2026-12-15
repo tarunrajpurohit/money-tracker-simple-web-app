@@ -40,7 +40,7 @@
         <article class="card net-card">
           <div class="stat-block">
             <span class="stat-label">Net balance</span>
-            <div class="net-figure" id="netBalanceValue">$0.00</div>
+            <div class="net-figure" id="netBalanceValue">$0</div>
           </div>
 
           <div class="balance-bar-wrap" aria-label="Money owned versus debt">
@@ -69,7 +69,7 @@
               <span class="dot dot-own" aria-hidden="true"></span>
               <span class="stat-label">I own</span>
             </div>
-            <div class="stat-figure text-own" id="totalOwnValue">$0.00</div>
+            <div class="stat-figure text-own" id="totalOwnValue">$0</div>
           </article>
 
           <article class="card stat-card">
@@ -77,7 +77,7 @@
               <span class="dot dot-debt" aria-hidden="true"></span>
               <span class="stat-label">Debt</span>
             </div>
-            <div class="stat-figure text-debt" id="totalDebtValue">$0.00</div>
+            <div class="stat-figure text-debt" id="totalDebtValue">$0</div>
           </article>
         </div>
       </section>
@@ -131,8 +131,8 @@
               id="entryAmount"
               name="amount"
               class="input-control input-mono"
-              placeholder="0.00"
-              step="0.01"
+              placeholder="0"
+              step="any"
               min="0.01"
               inputmode="decimal"
               required
@@ -188,7 +188,6 @@
             <table class="ledger-table">
               <thead>
                 <tr>
-                  <th scope="col" class="col-type">Type</th>
                   <th scope="col" class="col-title">Title</th>
                   <th scope="col" class="col-amount">Amount</th>
                   <th scope="col" class="col-actions">Actions</th>
@@ -197,8 +196,8 @@
               <tbody id="ledgerBody"></tbody>
               <tfoot id="ledgerFoot" hidden>
                 <tr class="ledger-total-row">
-                  <td colspan="2" class="total-label" id="filteredTotalLabel">Total</td>
-                  <td class="col-amount total-figure" id="filteredTotalValue">$0.00</td>
+                  <td class="total-label" id="filteredTotalLabel">Total</td>
+                  <td class="col-amount total-figure" id="filteredTotalValue">$0</td>
                   <td></td>
                 </tr>
               </tfoot>
