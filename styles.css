@@ -950,7 +950,7 @@ body {
 
 @media (max-width: 560px) {
   .app-shell {
-    padding: 0 16px 48px;
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px calc(48px + env(safe-area-inset-bottom, 0px));
   }
 
   .side-stats {
