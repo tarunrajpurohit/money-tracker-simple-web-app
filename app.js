@@ -52,6 +52,7 @@
   };
 
   // DOM references — Home
+  const shareReceiptBtn = document.getElementById("shareReceiptBtn");
   const netBalanceValue = document.getElementById("netBalanceValue");
   const barOwn = document.getElementById("barOwn");
   const barDebt = document.getElementById("barDebt");
@@ -2500,9 +2501,22 @@
   }
 
   // Undo & Clear
+  function showInfoToast(message) {
+    lastDeleted = null;
+    toastText.textContent = message;
+    undoBtn.hidden = true;
+    undoToast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      undoToast.hidden = true;
+      undoBtn.hidden = false;
+    }, 2600);
+  }
+
   function showUndoToast(message, deletedPayload) {
     lastDeleted = deletedPayload;
     toastText.textContent = message;
+    undoBtn.hidden = false;
     undoToast.hidden = false;
 
     if (toastTimer) clearTimeout(toastTimer);
@@ -2976,6 +2990,252 @@
         triggerBiometricUnlock();
       }
     }
+  }
+
+  function getReceiptSnapshot() {
+    let totalOwn = 0;
+    let totalDebt = 0;
+    for (const item of entries) {
+      if (item.type === "own") totalOwn += item.amount;
+      else totalDebt += item.amount;
+    }
+    const visible = getFilteredEntries();
+    return {
+      dateLabel: formatShortDate(todayIso()) || todayIso(),
+      filterLabel:
+        activeFilter === "own" ? "I own" : activeFilter === "debt" ? "Debt" : "All entries",
+      totalOwn,
+      totalDebt,
+      net: totalOwn - totalDebt,
+      items: visible
+    };
+  }
+
+  function buildTextReceipt() {
+    const snap = getReceiptSnapshot();
+    const lines = [
+      "POCKET LEDGER RECEIPT",
+      "Date: " + snap.dateLabel,
+      "------------------------",
+      "Net Balance: " + formatMoney(snap.net, true),
+      "I own:       " + formatMoney(snap.totalOwn),
+      "Debt:        " + formatMoney(snap.totalDebt)
+    ];
+
+    if (snap.items.length > 0) {
+      lines.push("------------------------");
+      lines.push(snap.filterLabel + " (" + snap.items.length + "):");
+      for (const item of snap.items.slice(0, 20)) {
+        const sign = item.type === "debt" ? "-" : "+";
+        const grp = item.group ? " [" + item.group + "]" : "";
+        const due = item.dueDate ? " (Due " + formatShortDate(item.dueDate) + ")" : "";
+        lines.push("• " + item.title + grp + due + ": " + sign + formatMoney(item.amount));
+      }
+      if (snap.items.length > 20) {
+        lines.push("... +" + (snap.items.length - 20) + " more");
+      }
+    }
+    lines.push("------------------------");
+    return lines.join("\n");
+  }
+
+  function drawDashedLine(ctx, x1, x2, y) {
+    ctx.save();
+    ctx.strokeStyle = "#d1d5db";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderReceiptPngBlob() {
+    const snap = getReceiptSnapshot();
+    const maxRows = 14;
+    const shown = snap.items.slice(0, maxRows);
+    const hasMore = snap.items.length > maxRows;
+
+    const width = 420;
+    const pad = 28;
+    const headerH = 196;
+    const rowsH = shown.length > 0 ? 34 + shown.length * 28 + (hasMore ? 22 : 0) : 26;
+    const footerH = 44;
+    const height = headerH + rowsH + footerH;
+
+    const dpr = 2;
+    const canvas = document.createElement("canvas");
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    // Paper background
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle border
+    ctx.strokeStyle = "#e5e7eb";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, width - 2, height - 2);
+
+    // Header
+    ctx.fillStyle = "#111827";
+    ctx.font = "600 16px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText("POCKET LEDGER", pad, 38);
+
+    ctx.fillStyle = "#71717a";
+    ctx.font = "500 12px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(snap.dateLabel, width - pad, 38);
+    ctx.textAlign = "left";
+
+    drawDashedLine(ctx, pad, width - pad, 56);
+
+    // Net balance
+    ctx.fillStyle = "#71717a";
+    ctx.font = "500 12px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText("NET BALANCE", pad, 82);
+
+    ctx.fillStyle = snap.net < 0 ? "#dc2626" : snap.net > 0 ? "#16a34a" : "#111827";
+    ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(formatMoney(snap.net, true), pad, 114);
+
+    // I own vs Debt pair
+    ctx.fillStyle = "#71717a";
+    ctx.font = "500 11px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText("I OWN", pad, 144);
+    ctx.fillText("DEBT", width / 2 + 8, 144);
+
+    ctx.fillStyle = "#16a34a";
+    ctx.font = "600 16px ui-monospace, Menlo, monospace";
+    ctx.fillText(formatMoney(snap.totalOwn), pad, 166);
+
+    ctx.fillStyle = "#dc2626";
+    ctx.fillText(formatMoney(snap.totalDebt), width / 2 + 8, 166);
+
+    drawDashedLine(ctx, pad, width - pad, 184);
+
+    // Rows
+    let y = 210;
+    if (shown.length === 0) {
+      ctx.fillStyle = "#71717a";
+      ctx.font = "400 12px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText("No entries in current view", pad, y);
+    } else {
+      ctx.fillStyle = "#71717a";
+      ctx.font = "600 11px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(snap.filterLabel.toUpperCase() + " (" + snap.items.length + ")", pad, y);
+      y += 24;
+
+      for (const item of shown) {
+        const label = item.group ? item.title + " · " + item.group : item.title;
+        const shortLabel = label.length > 28 ? label.slice(0, 27) + "…" : label;
+
+        ctx.fillStyle = "#111827";
+        ctx.font = "500 13px 'Plus Jakarta Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(shortLabel, pad, y);
+
+        ctx.fillStyle = item.type === "debt" ? "#dc2626" : "#16a34a";
+        ctx.font = "600 13px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText((item.type === "debt" ? "-" : "+") + formatMoney(item.amount), width - pad, y);
+        ctx.textAlign = "left";
+        y += 28;
+      }
+
+      if (hasMore) {
+        ctx.fillStyle = "#71717a";
+        ctx.font = "400 11px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText("+ " + (snap.items.length - maxRows) + " more entries", pad, y);
+      }
+    }
+
+    drawDashedLine(ctx, pad, width - pad, height - 34);
+    ctx.fillStyle = "#9ca3af";
+    ctx.font = "500 11px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Pocket Ledger · Offline Money & Debt Tracker", width / 2, height - 14);
+    ctx.textAlign = "left";
+
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  }
+
+  async function shareReceiptImage() {
+    const blob = await renderReceiptPngBlob();
+    if (!blob) return;
+    const filename = "pocket-ledger-receipt-" + todayIso() + ".png";
+    try {
+      if (navigator.share) {
+        const file = new File([blob], filename, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: "Pocket Ledger Receipt",
+            files: [file]
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showInfoToast("Receipt downloaded");
+  }
+
+  async function copyTextReceipt() {
+    const text = buildTextReceipt();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Pocket Ledger Receipt", text });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        showInfoToast("Receipt copied");
+        return;
+      }
+    } catch {
+      // fallback ignored
+    }
+    showInfoToast("Copy unavailable");
+  }
+
+  if (shareReceiptBtn) {
+    shareReceiptBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRowMenu(shareReceiptBtn, [
+        {
+          label: "Share Receipt (PNG)",
+          icon: ICONS.check,
+          onSelect: () => {
+            shareReceiptImage();
+          }
+        },
+        {
+          label: "Share / Copy Text",
+          icon: ICONS.edit,
+          onSelect: () => {
+            copyTextReceipt();
+          }
+        }
+      ]);
+    });
   }
 
   // Initial render
