@@ -2,24 +2,48 @@
   "use strict";
 
   const STORAGE_KEY = "pocket_ledger_entries_v1";
+  const EXPENSES_KEY = "pocket_ledger_expenses_v1";
+  const GOALS_KEY = "pocket_ledger_goals_v1";
   const COLLAPSED_KEY = "pocket_ledger_collapsed_v1";
 
   // State
   let entries = loadEntries();
+  let expenses = loadExpenses();
+  let goals = loadGoals();
   let collapsedGroups = loadCollapsedGroups();
-  let selectedEntryType = "own";
+
+  let activeView = "home";
+  let sheetMode = "own"; // "own" | "debt" | "expense" | "goal"
   let activeFilter = "all";
   let searchQuery = "";
+  let expenseSearchQuery = "";
+  let importMode = "merge";
+
   let editingId = null;
   let editingGroupKey = null;
+  let editingExpenseId = null;
+  let editingGoalId = null;
+  let addingGoalSavingsId = null;
+
   let lastDeleted = null;
   let toastTimer = null;
   let clearConfirmTimer = null;
   let isClearArmed = false;
+  let activeMenuTrigger = null;
 
-  // DOM references
+  // DOM references — Navigation & Header
+  const headerTitle = document.getElementById("headerTitle");
   const clearAllBtn = document.getElementById("clearAllBtn");
+  const navItems = document.querySelectorAll(".nav-item");
+  const navAddBtn = document.getElementById("navAddBtn");
+  const tabViews = {
+    home: document.getElementById("viewHome"),
+    backup: document.getElementById("viewBackup"),
+    expenses: document.getElementById("viewExpenses"),
+    goals: document.getElementById("viewGoals")
+  };
 
+  // DOM references — Home
   const netBalanceValue = document.getElementById("netBalanceValue");
   const barOwn = document.getElementById("barOwn");
   const barDebt = document.getElementById("barDebt");
@@ -27,19 +51,6 @@
   const debtPctText = document.getElementById("debtPctText");
   const totalOwnValue = document.getElementById("totalOwnValue");
   const totalDebtValue = document.getElementById("totalDebtValue");
-
-  const entrySection = document.getElementById("entrySection");
-  const sheetBackdrop = document.getElementById("sheetBackdrop");
-  const sheetCloseBtn = document.getElementById("sheetCloseBtn");
-  const fabAddBtn = document.getElementById("fabAddBtn");
-
-  const entryForm = document.getElementById("entryForm");
-  const typeButtons = document.querySelectorAll(".type-option");
-  const entryTitleInput = document.getElementById("entryTitle");
-  const entryGroupInput = document.getElementById("entryGroup");
-  const groupSuggestions = document.getElementById("groupSuggestions");
-  const entryAmountInput = document.getElementById("entryAmount");
-  const formError = document.getElementById("formError");
 
   const filterTabs = document.querySelectorAll(".filter-tab");
   const countAll = document.getElementById("countAll");
@@ -51,17 +62,58 @@
   const ledgerFoot = document.getElementById("ledgerFoot");
   const filteredTotalLabel = document.getElementById("filteredTotalLabel");
   const filteredTotalValue = document.getElementById("filteredTotalValue");
-
   const emptyState = document.getElementById("emptyState");
   const emptyTitle = document.getElementById("emptyTitle");
 
+  // DOM references — Backup
+  const backupSummaryMeta = document.getElementById("backupSummaryMeta");
+  const exportJsonBtn = document.getElementById("exportJsonBtn");
+  const copyJsonBtn = document.getElementById("copyJsonBtn");
+  const importFileInput = document.getElementById("importFileInput");
+  const importTextarea = document.getElementById("importTextarea");
+  const modeButtons = document.querySelectorAll(".mode-option");
+  const importApplyBtn = document.getElementById("importApplyBtn");
+  const backupStatus = document.getElementById("backupStatus");
+
+  // DOM references — Expenses
+  const expensesTotalValue = document.getElementById("expensesTotalValue");
+  const expensesMonthValue = document.getElementById("expensesMonthValue");
+  const expenseSearchInput = document.getElementById("expenseSearchInput");
+  const expensesBody = document.getElementById("expensesBody");
+  const expensesFoot = document.getElementById("expensesFoot");
+  const expensesFilteredTotal = document.getElementById("expensesFilteredTotal");
+  const expensesEmptyState = document.getElementById("expensesEmptyState");
+  const expensesEmptyTitle = document.getElementById("expensesEmptyTitle");
+
+  // DOM references — Goals
+  const goalsSavedValue = document.getElementById("goalsSavedValue");
+  const goalsTargetMeta = document.getElementById("goalsTargetMeta");
+  const goalsBarFill = document.getElementById("goalsBarFill");
+  const goalsList = document.getElementById("goalsList");
+  const goalsEmptyState = document.getElementById("goalsEmptyState");
+
+  // DOM references — Bottom Sheet & Shared Overlays
+  const entrySection = document.getElementById("entrySection");
+  const sheetBackdrop = document.getElementById("sheetBackdrop");
+  const sheetCloseBtn = document.getElementById("sheetCloseBtn");
+  const sheetTitle = document.getElementById("sheetTitle");
+  const entryForm = document.getElementById("entryForm");
+  const modeSwitchButtons = document.querySelectorAll(".sheet-mode-switch .type-option");
+  const entryTitleInput = document.getElementById("entryTitle");
+  const sheetGroupWrap = document.getElementById("sheetGroupWrap");
+  const entryGroupInput = document.getElementById("entryGroup");
+  const groupSuggestions = document.getElementById("groupSuggestions");
+  const sheetSavedWrap = document.getElementById("sheetSavedWrap");
+  const entrySavedInput = document.getElementById("entrySaved");
+  const entryAmountInput = document.getElementById("entryAmount");
+  const formError = document.getElementById("formError");
+
+  const rowMenu = document.getElementById("rowMenu");
   const undoToast = document.getElementById("undoToast");
   const toastText = document.getElementById("toastText");
   const undoBtn = document.getElementById("undoBtn");
-  const rowMenu = document.getElementById("rowMenu");
-  let activeMenuTrigger = null;
 
-  function normalizeGroup(value) {
+  function normalizeText(value) {
     if (typeof value !== "string") return "";
     return value.trim().replace(/\s+/g, " ");
   }
@@ -70,57 +122,20 @@
     return type + ":" + groupName.toLowerCase();
   }
 
-  function loadEntries() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter(
-          (item) =>
-            item &&
-            typeof item.id === "string" &&
-            (item.type === "own" || item.type === "debt") &&
-            typeof item.title === "string" &&
-            typeof item.amount === "number" &&
-            Number.isFinite(item.amount) &&
-            item.amount > 0
-        )
-        .map((item) => ({
-          ...item,
-          group: normalizeGroup(item.group)
-        }));
-    } catch {
-      return [];
-    }
+  function todayIso() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
   }
 
-  function saveEntries() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
-    } catch {
-      // Ignore quota errors
-    }
-  }
-
-  function loadCollapsedGroups() {
-    try {
-      const raw = localStorage.getItem(COLLAPSED_KEY);
-      if (!raw) return new Set();
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? new Set(parsed.filter((k) => typeof k === "string")) : new Set();
-    } catch {
-      return new Set();
-    }
-  }
-
-  function saveCollapsedGroups() {
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(Array.from(collapsedGroups)));
-    } catch {
-      // Ignore quota errors
-    }
+  function formatShortDate(iso) {
+    if (typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (Number.isNaN(dt.getTime())) return "";
+    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(dt);
   }
 
   function createId() {
@@ -141,6 +156,129 @@
     return formatted;
   }
 
+  function sanitizeEntries(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .filter(
+        (item) =>
+          item &&
+          typeof item.title === "string" &&
+          item.title.trim() &&
+          (item.type === "own" || item.type === "debt") &&
+          typeof item.amount === "number" &&
+          Number.isFinite(item.amount) &&
+          item.amount > 0
+      )
+      .map((item) => ({
+        id: typeof item.id === "string" && item.id ? item.id : createId(),
+        type: item.type,
+        title: item.title.trim().slice(0, 80),
+        group: normalizeText(item.group).slice(0, 40),
+        amount: Math.round(item.amount * 100) / 100,
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+        updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now()
+      }));
+  }
+
+  function sanitizeExpenses(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .filter(
+        (item) =>
+          item &&
+          typeof item.title === "string" &&
+          item.title.trim() &&
+          typeof item.amount === "number" &&
+          Number.isFinite(item.amount) &&
+          item.amount > 0
+      )
+      .map((item) => ({
+        id: typeof item.id === "string" && item.id ? item.id : createId(),
+        title: item.title.trim().slice(0, 80),
+        category: normalizeText(item.category).slice(0, 40),
+        amount: Math.round(item.amount * 100) / 100,
+        date: typeof item.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : todayIso(),
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+        updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now()
+      }));
+  }
+
+  function sanitizeGoals(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .filter(
+        (item) =>
+          item &&
+          typeof item.title === "string" &&
+          item.title.trim() &&
+          typeof item.target === "number" &&
+          Number.isFinite(item.target) &&
+          item.target > 0
+      )
+      .map((item) => ({
+        id: typeof item.id === "string" && item.id ? item.id : createId(),
+        title: item.title.trim().slice(0, 80),
+        saved:
+          typeof item.saved === "number" && Number.isFinite(item.saved) && item.saved >= 0
+            ? Math.round(item.saved * 100) / 100
+            : 0,
+        target: Math.round(item.target * 100) / 100,
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+        updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now()
+      }));
+  }
+
+  function loadJson(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function loadEntries() {
+    return sanitizeEntries(loadJson(STORAGE_KEY));
+  }
+
+  function saveEntries() {
+    saveJson(STORAGE_KEY, entries);
+  }
+
+  function loadExpenses() {
+    return sanitizeExpenses(loadJson(EXPENSES_KEY));
+  }
+
+  function saveExpenses() {
+    saveJson(EXPENSES_KEY, expenses);
+  }
+
+  function loadGoals() {
+    return sanitizeGoals(loadJson(GOALS_KEY));
+  }
+
+  function saveGoals() {
+    saveJson(GOALS_KEY, goals);
+  }
+
+  function loadCollapsedGroups() {
+    const parsed = loadJson(COLLAPSED_KEY);
+    return Array.isArray(parsed) ? new Set(parsed.filter((k) => typeof k === "string")) : new Set();
+  }
+
+  function saveCollapsedGroups() {
+    saveJson(COLLAPSED_KEY, Array.from(collapsedGroups));
+  }
+
+  // SVG icons (16px, stroke 1.5)
   function makeIcon(paths, extraClass = "") {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("width", "16");
@@ -192,6 +330,111 @@
     cancel: () => makeIcon(["M18 6 6 18", "M6 6l12 12"])
   };
 
+  // Row dropdown menu
+  function closeRowMenu() {
+    if (rowMenu.hidden) return;
+    rowMenu.hidden = true;
+    rowMenu.textContent = "";
+    activeMenuTrigger = null;
+  }
+
+  function openRowMenu(triggerBtn, items) {
+    if (!rowMenu.hidden && activeMenuTrigger === triggerBtn) {
+      closeRowMenu();
+      return;
+    }
+
+    rowMenu.textContent = "";
+    activeMenuTrigger = triggerBtn;
+
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row-menu-item" + (item.danger ? " is-danger" : "");
+      btn.setAttribute("role", "menuitem");
+      btn.appendChild(item.icon());
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = item.label;
+      btn.appendChild(labelSpan);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeRowMenu();
+        item.onSelect();
+      });
+      rowMenu.appendChild(btn);
+    }
+
+    rowMenu.style.visibility = "hidden";
+    rowMenu.hidden = false;
+
+    const rect = triggerBtn.getBoundingClientRect();
+    const menuRect = rowMenu.getBoundingClientRect();
+    const gap = 4;
+    const rightAlignedLeft = Math.max(8, rect.right - menuRect.width);
+    const fitsBelow = rect.bottom + gap + menuRect.height <= window.innerHeight - 76;
+    const topPos = fitsBelow ? rect.bottom + gap : Math.max(8, rect.top - gap - menuRect.height);
+
+    rowMenu.style.left = rightAlignedLeft + "px";
+    rowMenu.style.top = topPos + "px";
+    rowMenu.style.visibility = "visible";
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!rowMenu.hidden && !rowMenu.contains(e.target) && e.target !== activeMenuTrigger) {
+      closeRowMenu();
+    }
+  });
+  window.addEventListener("scroll", closeRowMenu, true);
+  window.addEventListener("resize", closeRowMenu);
+
+  // Navigation & Topbar
+  const VIEW_TITLES = {
+    home: "Pocket Ledger",
+    backup: "Import / Export",
+    expenses: "Expenses",
+    goals: "Goals"
+  };
+
+  function updateClearButton() {
+    if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+    isClearArmed = false;
+    clearAllBtn.textContent = "Clear";
+
+    if (activeView === "home") clearAllBtn.hidden = entries.length === 0;
+    else if (activeView === "expenses") clearAllBtn.hidden = expenses.length === 0;
+    else if (activeView === "goals") clearAllBtn.hidden = goals.length === 0;
+    else clearAllBtn.hidden = true;
+  }
+
+  function setActiveView(view) {
+    if (!tabViews[view]) return;
+    activeView = view;
+    closeRowMenu();
+
+    Object.entries(tabViews).forEach(([key, el]) => {
+      el.hidden = key !== view;
+    });
+
+    navItems.forEach((btn) => {
+      const isCurrent = btn.dataset.nav === view;
+      btn.classList.toggle("is-active", isCurrent);
+      if (isCurrent) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+
+    headerTitle.textContent = VIEW_TITLES[view] || "Pocket Ledger";
+    updateClearButton();
+
+    if (view === "backup") renderBackupMeta();
+  }
+
+  navItems.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setActiveView(btn.dataset.nav);
+    });
+  });
+
+  // Bottom Sheet (opens only on + click, hidden otherwise)
   function getGroupNamesForType(type) {
     const seen = new Map();
     for (const item of entries) {
@@ -202,9 +445,24 @@
     return Array.from(seen.values());
   }
 
-  function renderGroupSuggestions() {
+  function getExpenseCategories() {
+    const seen = new Map();
+    for (const item of expenses) {
+      if (!item.category) continue;
+      const lower = item.category.toLowerCase();
+      if (!seen.has(lower)) seen.set(lower, item.category);
+    }
+    return Array.from(seen.values());
+  }
+
+  function renderSuggestions() {
     groupSuggestions.textContent = "";
-    const names = getGroupNamesForType(selectedEntryType);
+    const names =
+      sheetMode === "expense"
+        ? getExpenseCategories()
+        : sheetMode === "own" || sheetMode === "debt"
+          ? getGroupNamesForType(sheetMode)
+          : [];
     for (const name of names) {
       const option = document.createElement("option");
       option.value = name;
@@ -212,16 +470,192 @@
     }
   }
 
-  function setEntryType(type) {
-    selectedEntryType = type === "debt" ? "debt" : "own";
-    typeButtons.forEach((b) => {
-      const active = b.dataset.type === selectedEntryType;
+  function setSheetMode(mode) {
+    sheetMode = ["own", "debt", "expense", "goal"].includes(mode) ? mode : "own";
+    modeSwitchButtons.forEach((b) => {
+      const active = b.dataset.mode === sheetMode;
       b.classList.toggle("is-active", active);
       b.setAttribute("aria-checked", String(active));
     });
-    renderGroupSuggestions();
+
+    if (sheetMode === "goal") {
+      sheetTitle.textContent = "New goal";
+      sheetGroupWrap.hidden = true;
+      sheetSavedWrap.hidden = false;
+      entryAmountInput.placeholder = "Target";
+    } else if (sheetMode === "expense") {
+      sheetTitle.textContent = "New expense";
+      sheetGroupWrap.hidden = false;
+      entryGroupInput.placeholder = "Category";
+      sheetSavedWrap.hidden = true;
+      entryAmountInput.placeholder = "Amount";
+    } else {
+      sheetTitle.textContent = sheetMode === "debt" ? "New debt" : "New entry";
+      sheetGroupWrap.hidden = false;
+      entryGroupInput.placeholder = "Group";
+      sheetSavedWrap.hidden = true;
+      entryAmountInput.placeholder = "Amount";
+    }
+
+    formError.hidden = true;
+    renderSuggestions();
   }
 
+  function isSheetOpen() {
+    return entrySection.classList.contains("is-open");
+  }
+
+  function openSheet(modeOverride) {
+    closeRowMenu();
+    if (modeOverride) {
+      setSheetMode(modeOverride);
+    } else if (activeView === "expenses") {
+      setSheetMode("expense");
+    } else if (activeView === "goals") {
+      setSheetMode("goal");
+    } else {
+      setSheetMode("own");
+    }
+
+    entrySection.classList.add("is-open");
+    entrySection.setAttribute("aria-hidden", "false");
+    sheetBackdrop.hidden = false;
+    navAddBtn.classList.add("is-open");
+    navAddBtn.setAttribute("aria-expanded", "true");
+
+    requestAnimationFrame(() => entryTitleInput.focus());
+  }
+
+  function closeSheet() {
+    entrySection.classList.remove("is-open");
+    entrySection.setAttribute("aria-hidden", "true");
+    sheetBackdrop.hidden = true;
+    navAddBtn.classList.remove("is-open");
+    navAddBtn.setAttribute("aria-expanded", "false");
+    formError.hidden = true;
+
+    if (document.activeElement && entrySection.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  navAddBtn.addEventListener("click", () => {
+    if (isSheetOpen()) {
+      closeSheet();
+    } else {
+      entryGroupInput.value = "";
+      entrySavedInput.value = "";
+      openSheet();
+    }
+  });
+
+  sheetBackdrop.addEventListener("click", closeSheet);
+  sheetCloseBtn.addEventListener("click", closeSheet);
+
+  modeSwitchButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      entryGroupInput.value = "";
+      setSheetMode(btn.dataset.mode);
+      entryTitleInput.focus();
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!rowMenu.hidden) {
+        closeRowMenu();
+        return;
+      }
+      if (isSheetOpen()) {
+        closeSheet();
+      }
+    }
+  });
+
+  entryForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const title = entryTitleInput.value.trim();
+    const amount = Number.parseFloat(entryAmountInput.value);
+
+    if (!title) {
+      formError.textContent = "Enter a title";
+      formError.hidden = false;
+      entryTitleInput.focus();
+      return;
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      formError.textContent =
+        sheetMode === "goal" ? "Enter a target above 0" : "Enter an amount above 0";
+      formError.hidden = false;
+      entryAmountInput.focus();
+      return;
+    }
+
+    const now = Date.now();
+    const cleanAmount = Math.round(amount * 100) / 100;
+
+    if (sheetMode === "goal") {
+      const savedRaw = Number.parseFloat(entrySavedInput.value);
+      const saved =
+        Number.isFinite(savedRaw) && savedRaw >= 0 ? Math.round(savedRaw * 100) / 100 : 0;
+
+      goals.unshift({
+        id: createId(),
+        title,
+        saved,
+        target: cleanAmount,
+        createdAt: now,
+        updatedAt: now
+      });
+      saveGoals();
+      if (activeView !== "goals") setActiveView("goals");
+    } else if (sheetMode === "expense") {
+      const category = normalizeText(entryGroupInput.value);
+      expenses.unshift({
+        id: createId(),
+        title,
+        category,
+        amount: cleanAmount,
+        date: todayIso(),
+        createdAt: now,
+        updatedAt: now
+      });
+      saveExpenses();
+      if (activeView !== "expenses") setActiveView("expenses");
+    } else {
+      const group = normalizeText(entryGroupInput.value);
+      entries.unshift({
+        id: createId(),
+        type: sheetMode,
+        title,
+        group,
+        amount: cleanAmount,
+        createdAt: now,
+        updatedAt: now
+      });
+      if (group) {
+        collapsedGroups.delete(makeGroupKey(sheetMode, group));
+        saveCollapsedGroups();
+      }
+      saveEntries();
+      if (activeView !== "home") setActiveView("home");
+    }
+
+    entryTitleInput.value = "";
+    entryAmountInput.value = "";
+    entrySavedInput.value = "";
+    renderAll();
+    closeSheet();
+  });
+
+  [entryTitleInput, entryAmountInput, entrySavedInput].forEach((input) => {
+    input.addEventListener("input", () => {
+      if (!formError.hidden) formError.hidden = true;
+    });
+  });
+
+  // Home Ledger Logic
   function getFilteredEntries() {
     const q = searchQuery.trim().toLowerCase();
     return entries.filter((entry) => {
@@ -264,8 +698,6 @@
     countOwn.textContent = String(ownCount);
     countDebt.textContent = String(debtCount);
 
-    clearAllBtn.hidden = entries.length === 0;
-
     if (gross === 0) {
       barOwn.style.transform = "scaleX(0)";
       barDebt.style.transform = "scaleX(0)";
@@ -307,7 +739,6 @@
     let visibleSum = 0;
     const isSearching = searchQuery.trim().length > 0;
 
-    // Preserve first-seen order across grouped buckets and ungrouped rows
     const blocks = [];
     const groupMap = new Map();
 
@@ -384,7 +815,6 @@
     tr.className = "group-row" + (isExpanded ? " is-expanded" : "");
     tr.dataset.groupKey = bucket.key;
 
-    // Chevron + dot + group name + count
     const tdTitle = document.createElement("td");
     tdTitle.className = "col-title";
     const heading = document.createElement("span");
@@ -401,7 +831,6 @@
     heading.append(ICONS.chevron(), dot, nameSpan, countSpan);
     tdTitle.appendChild(heading);
 
-    // Subtotal
     const tdAmount = document.createElement("td");
     tdAmount.className = "col-amount";
     const amountSpan = document.createElement("span");
@@ -410,7 +839,6 @@
     amountSpan.textContent = formatMoney(bucket.subtotal);
     tdAmount.appendChild(amountSpan);
 
-    // Actions dropdown trigger
     const tdActions = document.createElement("td");
     tdActions.className = "col-actions";
     const actionsWrap = document.createElement("div");
@@ -430,9 +858,8 @@
           label: "Add",
           icon: ICONS.plus,
           onSelect: () => {
-            setEntryType(bucket.type);
             entryGroupInput.value = bucket.name;
-            openSheet();
+            openSheet(bucket.type);
           }
         },
         {
@@ -457,11 +884,8 @@
     tdActions.appendChild(actionsWrap);
 
     tr.addEventListener("click", () => {
-      if (collapsedGroups.has(bucket.key)) {
-        collapsedGroups.delete(bucket.key);
-      } else {
-        collapsedGroups.add(bucket.key);
-      }
+      if (collapsedGroups.has(bucket.key)) collapsedGroups.delete(bucket.key);
+      else collapsedGroups.add(bucket.key);
       saveCollapsedGroups();
       renderTable();
     });
@@ -506,7 +930,7 @@
     actionsWrap.className = "row-actions";
 
     const commitRename = () => {
-      const nextName = normalizeGroup(nameInput.value);
+      const nextName = normalizeText(nameInput.value);
       const now = Date.now();
       for (const item of entries) {
         if (item.group && makeGroupKey(item.type, item.group) === bucket.key) {
@@ -565,12 +989,10 @@
     tdActions.appendChild(actionsWrap);
 
     tr.append(tdTitle, tdAmount, tdActions);
-
     requestAnimationFrame(() => {
       nameInput.focus();
       nameInput.select();
     });
-
     return tr;
   }
 
@@ -612,7 +1034,11 @@
         {
           label: "Edit",
           icon: ICONS.edit,
-          onSelect: () => startEditing(entry.id)
+          onSelect: () => {
+            editingGroupKey = null;
+            editingId = entry.id;
+            renderTable();
+          }
         },
         {
           label: "Delete",
@@ -628,7 +1054,9 @@
 
     tr.addEventListener("dblclick", (e) => {
       if (e.target.closest("button")) return;
-      startEditing(entry.id);
+      editingGroupKey = null;
+      editingId = entry.id;
+      renderTable();
     });
 
     tr.append(tdTitle, tdAmount, tdActions);
@@ -729,7 +1157,7 @@
       if (target) {
         target.type = select.value === "debt" ? "debt" : "own";
         target.title = nextTitle;
-        target.group = normalizeGroup(groupInput.value);
+        target.group = normalizeText(groupInput.value);
         target.amount = Math.round(nextAmount * 100) / 100;
         target.updatedAt = Date.now();
         saveEntries();
@@ -740,7 +1168,7 @@
 
     const cancelEdit = () => {
       editingId = null;
-      renderAll();
+      renderTable();
     };
 
     const onKeyDown = (e) => {
@@ -778,95 +1206,21 @@
     tdActions.appendChild(actionsWrap);
 
     tr.append(tdTitle, tdAmount, tdActions);
-
     requestAnimationFrame(() => {
       titleInput.focus();
       titleInput.select();
     });
-
     return tr;
-  }
-
-  function renderAll() {
-    closeRowMenu();
-    renderSummary();
-    renderGroupSuggestions();
-    renderTable();
-  }
-
-  function closeRowMenu() {
-    if (rowMenu.hidden) return;
-    rowMenu.hidden = true;
-    rowMenu.textContent = "";
-    activeMenuTrigger = null;
-  }
-
-  function openRowMenu(triggerBtn, items) {
-    if (!rowMenu.hidden && activeMenuTrigger === triggerBtn) {
-      closeRowMenu();
-      return;
-    }
-
-    rowMenu.textContent = "";
-    activeMenuTrigger = triggerBtn;
-
-    for (const item of items) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "row-menu-item" + (item.danger ? " is-danger" : "");
-      btn.setAttribute("role", "menuitem");
-      btn.appendChild(item.icon());
-      const labelSpan = document.createElement("span");
-      labelSpan.textContent = item.label;
-      btn.appendChild(labelSpan);
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        closeRowMenu();
-        item.onSelect();
-      });
-      rowMenu.appendChild(btn);
-    }
-
-    rowMenu.style.visibility = "hidden";
-    rowMenu.hidden = false;
-
-    const rect = triggerBtn.getBoundingClientRect();
-    const menuRect = rowMenu.getBoundingClientRect();
-    const gap = 4;
-    const rightAlignedLeft = Math.max(8, rect.right - menuRect.width);
-    const fitsBelow = rect.bottom + gap + menuRect.height <= window.innerHeight - 8;
-    const topPos = fitsBelow ? rect.bottom + gap : Math.max(8, rect.top - gap - menuRect.height);
-
-    rowMenu.style.left = rightAlignedLeft + "px";
-    rowMenu.style.top = topPos + "px";
-    rowMenu.style.visibility = "visible";
-  }
-
-  document.addEventListener("click", (e) => {
-    if (!rowMenu.hidden && !rowMenu.contains(e.target) && e.target !== activeMenuTrigger) {
-      closeRowMenu();
-    }
-  });
-
-  window.addEventListener("scroll", closeRowMenu, true);
-  window.addEventListener("resize", closeRowMenu);
-
-  function startEditing(id) {
-    editingGroupKey = null;
-    editingId = id;
-    renderTable();
   }
 
   function deleteEntry(id) {
     const index = entries.findIndex((item) => item.id === id);
     if (index === -1) return;
-
     const [removed] = entries.splice(index, 1);
     if (editingId === id) editingId = null;
     saveEntries();
     renderAll();
-
-    showUndoToast("Removed", { item: removed, index });
+    showUndoToast("Removed", { kind: "entry", item: removed, index });
   }
 
   function deleteGroup(key) {
@@ -875,7 +1229,6 @@
       (item) => !(item.group && makeGroupKey(item.type, item.group) === key)
     );
     if (nextEntries.length === entries.length) return;
-
     entries = nextEntries;
     editingId = null;
     editingGroupKey = null;
@@ -883,126 +1236,8 @@
     saveCollapsedGroups();
     saveEntries();
     renderAll();
-
-    showUndoToast("Removed", { items: snapshot });
+    showUndoToast("Removed", { kind: "entries", items: snapshot });
   }
-
-  function showUndoToast(message, deletedPayload) {
-    lastDeleted = deletedPayload;
-    toastText.textContent = message;
-    undoToast.hidden = false;
-
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      undoToast.hidden = true;
-      lastDeleted = null;
-    }, 5000);
-  }
-
-  function isMobileSheet() {
-    return window.matchMedia("(max-width: 680px)").matches;
-  }
-
-  function openSheet() {
-    if (isMobileSheet()) {
-      entrySection.classList.add("is-open");
-      sheetBackdrop.hidden = false;
-      requestAnimationFrame(() => entryTitleInput.focus());
-    } else {
-      entryTitleInput.focus();
-    }
-  }
-
-  function closeSheet() {
-    entrySection.classList.remove("is-open");
-    sheetBackdrop.hidden = true;
-    formError.hidden = true;
-    if (document.activeElement && entrySection.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
-  }
-
-  fabAddBtn.addEventListener("click", () => {
-    entryGroupInput.value = "";
-    openSheet();
-  });
-
-  sheetBackdrop.addEventListener("click", closeSheet);
-  sheetCloseBtn.addEventListener("click", closeSheet);
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      if (!rowMenu.hidden) {
-        closeRowMenu();
-        return;
-      }
-      if (entrySection.classList.contains("is-open")) {
-        closeSheet();
-      }
-    }
-  });
-
-  typeButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setEntryType(btn.dataset.type);
-      entryTitleInput.focus();
-    });
-  });
-
-  entryForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const title = entryTitleInput.value.trim();
-    const group = normalizeGroup(entryGroupInput.value);
-    const amount = Number.parseFloat(entryAmountInput.value);
-
-    if (!title) {
-      formError.textContent = "Enter a title";
-      formError.hidden = false;
-      entryTitleInput.focus();
-      return;
-    }
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-      formError.textContent = "Enter an amount above 0";
-      formError.hidden = false;
-      entryAmountInput.focus();
-      return;
-    }
-
-    formError.hidden = true;
-
-    const now = Date.now();
-    entries.unshift({
-      id: createId(),
-      type: selectedEntryType,
-      title,
-      group,
-      amount: Math.round(amount * 100) / 100,
-      createdAt: now,
-      updatedAt: now
-    });
-
-    if (group) {
-      collapsedGroups.delete(makeGroupKey(selectedEntryType, group));
-      saveCollapsedGroups();
-    }
-
-    saveEntries();
-    entryTitleInput.value = "";
-    entryAmountInput.value = "";
-    renderAll();
-    if (isMobileSheet()) {
-      closeSheet();
-    } else {
-      entryTitleInput.focus();
-    }
-  });
-
-  [entryTitleInput, entryAmountInput].forEach((input) => {
-    input.addEventListener("input", () => {
-      if (!formError.hidden) formError.hidden = true;
-    });
-  });
 
   filterTabs.forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -1023,18 +1258,730 @@
     renderTable();
   });
 
+  // Expenses Logic
+  function renderExpenses() {
+    const monthPrefix = todayIso().slice(0, 7);
+    let total = 0;
+    let monthTotal = 0;
+
+    for (const item of expenses) {
+      total += item.amount;
+      if (item.date && item.date.startsWith(monthPrefix)) {
+        monthTotal += item.amount;
+      }
+    }
+
+    expensesTotalValue.textContent = formatMoney(total);
+    expensesMonthValue.textContent = formatMoney(monthTotal);
+
+    const q = expenseSearchQuery.trim().toLowerCase();
+    const visible = expenses.filter((item) => {
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        (item.category && item.category.toLowerCase().includes(q))
+      );
+    });
+
+    expensesBody.textContent = "";
+
+    if (expenses.length === 0) {
+      expensesFoot.hidden = true;
+      expensesEmptyState.hidden = false;
+      expensesEmptyTitle.textContent = "No expenses yet";
+      return;
+    }
+
+    if (visible.length === 0) {
+      expensesFoot.hidden = true;
+      expensesEmptyState.hidden = false;
+      expensesEmptyTitle.textContent = "No matching expenses";
+      return;
+    }
+
+    expensesEmptyState.hidden = true;
+    expensesFoot.hidden = false;
+
+    let visibleSum = 0;
+    for (const item of visible) {
+      visibleSum += item.amount;
+      expensesBody.appendChild(
+        editingExpenseId === item.id ? buildEditingExpenseRow(item) : buildExpenseRow(item)
+      );
+    }
+
+    expensesFilteredTotal.textContent = formatMoney(visibleSum);
+  }
+
+  function buildExpenseRow(item) {
+    const tr = document.createElement("tr");
+    tr.dataset.id = item.id;
+
+    const tdTitle = document.createElement("td");
+    tdTitle.className = "col-title";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "title-text";
+    titleSpan.textContent = item.title;
+    tdTitle.appendChild(titleSpan);
+
+    const parts = [];
+    if (item.category) parts.push(item.category);
+    const shortDate = formatShortDate(item.date);
+    if (shortDate) parts.push(shortDate);
+    if (parts.length > 0) {
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "expense-submeta";
+      metaSpan.textContent = parts.join(" · ");
+      tdTitle.appendChild(metaSpan);
+    }
+
+    const tdAmount = document.createElement("td");
+    tdAmount.className = "col-amount";
+    const amountSpan = document.createElement("span");
+    amountSpan.className = "amount-value amount-debt";
+    amountSpan.textContent = formatMoney(item.amount);
+    tdAmount.appendChild(amountSpan);
+
+    const tdActions = document.createElement("td");
+    tdActions.className = "col-actions";
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "row-actions";
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "icon-btn";
+    menuBtn.title = "Actions";
+    menuBtn.setAttribute("aria-label", "Actions for " + item.title);
+    menuBtn.setAttribute("aria-haspopup", "menu");
+    menuBtn.appendChild(ICONS.more());
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRowMenu(menuBtn, [
+        {
+          label: "Edit",
+          icon: ICONS.edit,
+          onSelect: () => {
+            editingExpenseId = item.id;
+            renderExpenses();
+          }
+        },
+        {
+          label: "Delete",
+          icon: ICONS.trash,
+          danger: true,
+          onSelect: () => deleteExpense(item.id)
+        }
+      ]);
+    });
+
+    actionsWrap.appendChild(menuBtn);
+    tdActions.appendChild(actionsWrap);
+
+    tr.addEventListener("dblclick", (e) => {
+      if (e.target.closest("button")) return;
+      editingExpenseId = item.id;
+      renderExpenses();
+    });
+
+    tr.append(tdTitle, tdAmount, tdActions);
+    return tr;
+  }
+
+  function buildEditingExpenseRow(item) {
+    const tr = document.createElement("tr");
+    tr.className = "is-editing";
+
+    const tdTitle = document.createElement("td");
+    tdTitle.className = "col-title";
+    const stack = document.createElement("div");
+    stack.className = "edit-title-stack";
+
+    const titleInput = document.createElement("input");
+    titleInput.type = "text";
+    titleInput.className = "edit-input edit-input-title";
+    titleInput.value = item.title;
+    titleInput.maxLength = 80;
+    titleInput.setAttribute("aria-label", "Edit title");
+
+    const catInput = document.createElement("input");
+    catInput.type = "text";
+    catInput.className = "edit-input edit-input-group";
+    catInput.value = item.category || "";
+    catInput.placeholder = "Category";
+    catInput.maxLength = 40;
+    catInput.setAttribute("aria-label", "Edit category");
+
+    stack.append(titleInput, catInput);
+    tdTitle.appendChild(stack);
+
+    const tdAmount = document.createElement("td");
+    tdAmount.className = "col-amount";
+    const amountInput = document.createElement("input");
+    amountInput.type = "number";
+    amountInput.className = "edit-input edit-input-amount";
+    amountInput.value = String(Math.trunc(item.amount) || item.amount);
+    amountInput.step = "any";
+    amountInput.min = "0.01";
+    amountInput.inputMode = "decimal";
+    amountInput.setAttribute("aria-label", "Edit amount");
+    tdAmount.appendChild(amountInput);
+
+    const tdActions = document.createElement("td");
+    tdActions.className = "col-actions";
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "row-actions";
+
+    const commit = () => {
+      const nextTitle = titleInput.value.trim();
+      const nextAmount = Number.parseFloat(amountInput.value);
+
+      titleInput.classList.toggle("is-invalid", !nextTitle);
+      amountInput.classList.toggle(
+        "is-invalid",
+        !Number.isFinite(nextAmount) || nextAmount <= 0
+      );
+
+      if (!nextTitle) {
+        titleInput.focus();
+        return;
+      }
+      if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+        amountInput.focus();
+        return;
+      }
+
+      const target = expenses.find((x) => x.id === item.id);
+      if (target) {
+        target.title = nextTitle;
+        target.category = normalizeText(catInput.value);
+        target.amount = Math.round(nextAmount * 100) / 100;
+        target.updatedAt = Date.now();
+        saveExpenses();
+      }
+      editingExpenseId = null;
+      renderAll();
+    };
+
+    const cancel = () => {
+      editingExpenseId = null;
+      renderExpenses();
+    };
+
+    const onKey = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancel();
+      }
+    };
+
+    titleInput.addEventListener("keydown", onKey);
+    catInput.addEventListener("keydown", onKey);
+    amountInput.addEventListener("keydown", onKey);
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "icon-btn is-save";
+    saveBtn.title = "Save";
+    saveBtn.setAttribute("aria-label", "Save");
+    saveBtn.appendChild(ICONS.check());
+    saveBtn.addEventListener("click", commit);
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "icon-btn";
+    cancelBtn.title = "Cancel";
+    cancelBtn.setAttribute("aria-label", "Cancel");
+    cancelBtn.appendChild(ICONS.cancel());
+    cancelBtn.addEventListener("click", cancel);
+
+    actionsWrap.append(saveBtn, cancelBtn);
+    tdActions.appendChild(actionsWrap);
+
+    tr.append(tdTitle, tdAmount, tdActions);
+    requestAnimationFrame(() => {
+      titleInput.focus();
+      titleInput.select();
+    });
+    return tr;
+  }
+
+  function deleteExpense(id) {
+    const index = expenses.findIndex((item) => item.id === id);
+    if (index === -1) return;
+    const [removed] = expenses.splice(index, 1);
+    if (editingExpenseId === id) editingExpenseId = null;
+    saveExpenses();
+    renderAll();
+    showUndoToast("Removed", { kind: "expense", item: removed, index });
+  }
+
+  expenseSearchInput.addEventListener("input", () => {
+    expenseSearchQuery = expenseSearchInput.value;
+    renderExpenses();
+  });
+
+  // Goals Logic
+  function renderGoals() {
+    let totalSaved = 0;
+    let totalTarget = 0;
+
+    for (const goal of goals) {
+      totalSaved += goal.saved;
+      totalTarget += goal.target;
+    }
+
+    goalsSavedValue.textContent = formatMoney(totalSaved);
+    goalsTargetMeta.textContent = formatMoney(totalTarget) + " target";
+
+    const overallRatio = totalTarget > 0 ? Math.min(1, totalSaved / totalTarget) : 0;
+    goalsBarFill.style.transform = `scaleX(${overallRatio.toFixed(4)})`;
+
+    goalsList.textContent = "";
+
+    if (goals.length === 0) {
+      goalsEmptyState.hidden = false;
+      return;
+    }
+
+    goalsEmptyState.hidden = true;
+
+    for (const goal of goals) {
+      goalsList.appendChild(buildGoalCard(goal));
+    }
+  }
+
+  function buildGoalCard(goal) {
+    const card = document.createElement("article");
+    card.className = "card goal-card";
+
+    if (editingGoalId === goal.id) {
+      const row1 = document.createElement("div");
+      row1.className = "goal-inline-row";
+      const titleInput = document.createElement("input");
+      titleInput.type = "text";
+      titleInput.className = "edit-input";
+      titleInput.value = goal.title;
+      titleInput.maxLength = 80;
+      titleInput.setAttribute("aria-label", "Goal title");
+      row1.appendChild(titleInput);
+
+      const row2 = document.createElement("div");
+      row2.className = "goal-inline-row";
+      const savedInput = document.createElement("input");
+      savedInput.type = "number";
+      savedInput.className = "edit-input edit-input-amount";
+      savedInput.value = String(Math.trunc(goal.saved) || goal.saved);
+      savedInput.min = "0";
+      savedInput.step = "any";
+      savedInput.placeholder = "Saved";
+      savedInput.setAttribute("aria-label", "Saved amount");
+
+      const targetInput = document.createElement("input");
+      targetInput.type = "number";
+      targetInput.className = "edit-input edit-input-amount";
+      targetInput.value = String(Math.trunc(goal.target) || goal.target);
+      targetInput.min = "0.01";
+      targetInput.step = "any";
+      targetInput.placeholder = "Target";
+      targetInput.setAttribute("aria-label", "Target amount");
+
+      const commit = () => {
+        const nextTitle = titleInput.value.trim();
+        const nextSaved = Number.parseFloat(savedInput.value);
+        const nextTarget = Number.parseFloat(targetInput.value);
+        if (!nextTitle) {
+          titleInput.focus();
+          return;
+        }
+        if (!Number.isFinite(nextTarget) || nextTarget <= 0) {
+          targetInput.focus();
+          return;
+        }
+        goal.title = nextTitle;
+        goal.saved =
+          Number.isFinite(nextSaved) && nextSaved >= 0 ? Math.round(nextSaved * 100) / 100 : 0;
+        goal.target = Math.round(nextTarget * 100) / 100;
+        goal.updatedAt = Date.now();
+        saveGoals();
+        editingGoalId = null;
+        renderAll();
+      };
+
+      const cancel = () => {
+        editingGoalId = null;
+        renderGoals();
+      };
+
+      [titleInput, savedInput, targetInput].forEach((inp) => {
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            cancel();
+          }
+        });
+      });
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "icon-btn is-save";
+      saveBtn.setAttribute("aria-label", "Save");
+      saveBtn.appendChild(ICONS.check());
+      saveBtn.addEventListener("click", commit);
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "icon-btn";
+      cancelBtn.setAttribute("aria-label", "Cancel");
+      cancelBtn.appendChild(ICONS.cancel());
+      cancelBtn.addEventListener("click", cancel);
+
+      row2.append(savedInput, targetInput, saveBtn, cancelBtn);
+      card.append(row1, row2);
+      requestAnimationFrame(() => titleInput.focus());
+      return card;
+    }
+
+    const top = document.createElement("div");
+    top.className = "goal-top";
+
+    const info = document.createElement("div");
+    info.className = "goal-info";
+    const titleEl = document.createElement("div");
+    titleEl.className = "goal-title";
+    titleEl.textContent = goal.title;
+
+    const pct = goal.target > 0 ? Math.min(100, Math.round((goal.saved / goal.target) * 100)) : 0;
+    const nums = document.createElement("div");
+    nums.className = "goal-numbers";
+    nums.append(document.createTextNode(formatMoney(goal.saved) + " / " + formatMoney(goal.target) + " · "));
+    const pctSpan = document.createElement("span");
+    pctSpan.className = "goal-pct";
+    pctSpan.textContent = pct + "%";
+    nums.appendChild(pctSpan);
+
+    info.append(titleEl, nums);
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "icon-btn";
+    menuBtn.title = "Actions";
+    menuBtn.setAttribute("aria-label", "Actions for " + goal.title);
+    menuBtn.setAttribute("aria-haspopup", "menu");
+    menuBtn.appendChild(ICONS.more());
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRowMenu(menuBtn, [
+        {
+          label: "Add savings",
+          icon: ICONS.plus,
+          onSelect: () => {
+            addingGoalSavingsId = goal.id;
+            renderGoals();
+          }
+        },
+        {
+          label: "Edit",
+          icon: ICONS.edit,
+          onSelect: () => {
+            addingGoalSavingsId = null;
+            editingGoalId = goal.id;
+            renderGoals();
+          }
+        },
+        {
+          label: "Delete",
+          icon: ICONS.trash,
+          danger: true,
+          onSelect: () => deleteGoal(goal.id)
+        }
+      ]);
+    });
+
+    top.append(info, menuBtn);
+
+    const track = document.createElement("div");
+    track.className = "balance-bar-track";
+    const fill = document.createElement("div");
+    fill.className = "balance-bar-own";
+    const ratio = goal.target > 0 ? Math.min(1, goal.saved / goal.target) : 0;
+    fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    track.appendChild(fill);
+
+    card.append(top, track);
+
+    if (addingGoalSavingsId === goal.id) {
+      const addRow = document.createElement("div");
+      addRow.className = "goal-inline-row";
+      const addInput = document.createElement("input");
+      addInput.type = "number";
+      addInput.className = "edit-input edit-input-amount";
+      addInput.placeholder = "Add amount";
+      addInput.min = "0.01";
+      addInput.step = "any";
+      addInput.setAttribute("aria-label", "Add savings amount");
+
+      const commitAdd = () => {
+        const delta = Number.parseFloat(addInput.value);
+        if (!Number.isFinite(delta) || delta <= 0) {
+          addInput.focus();
+          return;
+        }
+        goal.saved = Math.round((goal.saved + delta) * 100) / 100;
+        goal.updatedAt = Date.now();
+        saveGoals();
+        addingGoalSavingsId = null;
+        renderAll();
+      };
+
+      const cancelAdd = () => {
+        addingGoalSavingsId = null;
+        renderGoals();
+      };
+
+      addInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitAdd();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          cancelAdd();
+        }
+      });
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "icon-btn is-save";
+      okBtn.setAttribute("aria-label", "Save");
+      okBtn.appendChild(ICONS.check());
+      okBtn.addEventListener("click", commitAdd);
+
+      const noBtn = document.createElement("button");
+      noBtn.type = "button";
+      noBtn.className = "icon-btn";
+      noBtn.setAttribute("aria-label", "Cancel");
+      noBtn.appendChild(ICONS.cancel());
+      noBtn.addEventListener("click", cancelAdd);
+
+      addRow.append(addInput, okBtn, noBtn);
+      card.appendChild(addRow);
+      requestAnimationFrame(() => addInput.focus());
+    }
+
+    return card;
+  }
+
+  function deleteGoal(id) {
+    const index = goals.findIndex((item) => item.id === id);
+    if (index === -1) return;
+    const [removed] = goals.splice(index, 1);
+    if (editingGoalId === id) editingGoalId = null;
+    if (addingGoalSavingsId === id) addingGoalSavingsId = null;
+    saveGoals();
+    renderAll();
+    showUndoToast("Removed", { kind: "goal", item: removed, index });
+  }
+
+  // Backup (Import / Export) Logic
+  function buildBackupPayload() {
+    return JSON.stringify(
+      {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        entries,
+        expenses,
+        goals
+      },
+      null,
+      2
+    );
+  }
+
+  function renderBackupMeta() {
+    backupSummaryMeta.textContent =
+      entries.length + " ledger · " + expenses.length + " expenses · " + goals.length + " goals";
+  }
+
+  function setBackupStatus(message, isError = false) {
+    backupStatus.textContent = message;
+    backupStatus.classList.toggle("is-error", isError);
+    backupStatus.classList.toggle("is-ok", !isError);
+    backupStatus.hidden = false;
+  }
+
+  exportJsonBtn.addEventListener("click", () => {
+    const payload = buildBackupPayload();
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pocket-ledger-backup-" + todayIso() + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBackupStatus("Exported JSON");
+  });
+
+  copyJsonBtn.addEventListener("click", async () => {
+    const payload = buildBackupPayload();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(payload);
+      } else {
+        importTextarea.value = payload;
+        importTextarea.select();
+        document.execCommand("copy");
+      }
+      setBackupStatus("Copied JSON backup");
+    } catch {
+      importTextarea.value = payload;
+      setBackupStatus("Shown in box below to copy");
+    }
+  });
+
+  modeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      importMode = btn.dataset.importMode === "replace" ? "replace" : "merge";
+      modeButtons.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-checked", String(active));
+      });
+    });
+  });
+
+  importFileInput.addEventListener("change", () => {
+    const file = importFileInput.files && importFileInput.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        importTextarea.value = reader.result;
+        applyImportText(reader.result);
+      }
+    };
+    reader.onerror = () => setBackupStatus("Could not read file", true);
+    reader.readAsText(file);
+    importFileInput.value = "";
+  });
+
+  importApplyBtn.addEventListener("click", () => {
+    applyImportText(importTextarea.value);
+  });
+
+  function mergeById(existing, incoming) {
+    const map = new Map(existing.map((item) => [item.id, item]));
+    for (const item of incoming) {
+      map.set(item.id, item);
+    }
+    return Array.from(map.values());
+  }
+
+  function applyImportText(rawText) {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setBackupStatus("Paste JSON or choose a file", true);
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      setBackupStatus("Invalid JSON", true);
+      return;
+    }
+
+    let inEntries = [];
+    let inExpenses = [];
+    let inGoals = [];
+
+    if (Array.isArray(parsed)) {
+      inEntries = sanitizeEntries(parsed);
+    } else if (parsed && typeof parsed === "object") {
+      inEntries = sanitizeEntries(parsed.entries);
+      inExpenses = sanitizeExpenses(parsed.expenses);
+      inGoals = sanitizeGoals(parsed.goals);
+    } else {
+      setBackupStatus("Invalid backup format", true);
+      return;
+    }
+
+    if (inEntries.length + inExpenses.length + inGoals.length === 0) {
+      setBackupStatus("No valid records found", true);
+      return;
+    }
+
+    if (importMode === "replace") {
+      entries = inEntries;
+      expenses = inExpenses;
+      goals = inGoals;
+    } else {
+      entries = mergeById(entries, inEntries);
+      expenses = mergeById(expenses, inExpenses);
+      goals = mergeById(goals, inGoals);
+    }
+
+    saveEntries();
+    saveExpenses();
+    saveGoals();
+    renderAll();
+    importTextarea.value = "";
+    setBackupStatus(
+      "Imported " +
+        inEntries.length +
+        " ledger, " +
+        inExpenses.length +
+        " expenses, " +
+        inGoals.length +
+        " goals"
+    );
+  }
+
+  // Undo & Clear
+  function showUndoToast(message, deletedPayload) {
+    lastDeleted = deletedPayload;
+    toastText.textContent = message;
+    undoToast.hidden = false;
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      undoToast.hidden = true;
+      lastDeleted = null;
+    }, 5000);
+  }
+
   undoBtn.addEventListener("click", () => {
     if (!lastDeleted) return;
-    if (Array.isArray(lastDeleted.items)) {
+    if (lastDeleted.kind === "entry") {
+      entries.splice(Math.min(lastDeleted.index, entries.length), 0, lastDeleted.item);
+      saveEntries();
+    } else if (lastDeleted.kind === "entries") {
       entries = lastDeleted.items;
-    } else if (lastDeleted.item) {
-      const insertAt = Math.min(lastDeleted.index, entries.length);
-      entries.splice(insertAt, 0, lastDeleted.item);
+      saveEntries();
+    } else if (lastDeleted.kind === "expense") {
+      expenses.splice(Math.min(lastDeleted.index, expenses.length), 0, lastDeleted.item);
+      saveExpenses();
+    } else if (lastDeleted.kind === "expenses") {
+      expenses = lastDeleted.items;
+      saveExpenses();
+    } else if (lastDeleted.kind === "goal") {
+      goals.splice(Math.min(lastDeleted.index, goals.length), 0, lastDeleted.item);
+      saveGoals();
+    } else if (lastDeleted.kind === "goals") {
+      goals = lastDeleted.items;
+      saveGoals();
     }
+
     lastDeleted = null;
     undoToast.hidden = true;
     if (toastTimer) clearTimeout(toastTimer);
-    saveEntries();
     renderAll();
   });
 
@@ -1053,14 +2000,44 @@
     isClearArmed = false;
     clearAllBtn.textContent = "Clear";
 
-    const snapshot = entries.slice();
-    entries = [];
-    editingId = null;
-    editingGroupKey = null;
-    saveEntries();
-    renderAll();
-    showUndoToast("Cleared", { items: snapshot });
+    if (activeView === "home") {
+      const snapshot = entries.slice();
+      entries = [];
+      editingId = null;
+      editingGroupKey = null;
+      saveEntries();
+      renderAll();
+      showUndoToast("Cleared", { kind: "entries", items: snapshot });
+    } else if (activeView === "expenses") {
+      const snapshot = expenses.slice();
+      expenses = [];
+      editingExpenseId = null;
+      saveExpenses();
+      renderAll();
+      showUndoToast("Cleared", { kind: "expenses", items: snapshot });
+    } else if (activeView === "goals") {
+      const snapshot = goals.slice();
+      goals = [];
+      editingGoalId = null;
+      addingGoalSavingsId = null;
+      saveGoals();
+      renderAll();
+      showUndoToast("Cleared", { kind: "goals", items: snapshot });
+    }
   });
 
+  function renderAll() {
+    renderSummary();
+    renderTable();
+    renderExpenses();
+    renderGoals();
+    renderBackupMeta();
+    renderSuggestions();
+    updateClearButton();
+  }
+
+  // Initial render
+  setSheetMode("own");
+  setActiveView("home");
   renderAll();
 })();
