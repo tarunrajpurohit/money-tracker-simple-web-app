@@ -5,6 +5,8 @@
   const EXPENSES_KEY = "pocket_ledger_expenses_v1";
   const GOALS_KEY = "pocket_ledger_goals_v1";
   const COLLAPSED_KEY = "pocket_ledger_collapsed_v1";
+  const PIN_HASH_KEY = "pocket_ledger_pin_hash_v1";
+  const BIOMETRIC_KEY = "pocket_ledger_biometric_v1";
 
   // State
   let entries = loadEntries();
@@ -2168,8 +2170,396 @@
     updateClearButton();
   }
 
+  // App Lock (PIN + Android Biometric)
+  const appShell = document.querySelector(".app-shell");
+  const lockStatusBadge = document.getElementById("lockStatusBadge");
+  const pinSetupBtn = document.getElementById("pinSetupBtn");
+  const pinDisableBtn = document.getElementById("pinDisableBtn");
+  const biometricToggleBtn = document.getElementById("biometricToggleBtn");
+  const securityStatus = document.getElementById("securityStatus");
+
+  const lockScreen = document.getElementById("lockScreen");
+  const lockTitle = document.getElementById("lockTitle");
+  const lockSubtitle = document.getElementById("lockSubtitle");
+  const pinDotsWrap = document.getElementById("pinDots");
+  const pinDotEls = pinDotsWrap ? pinDotsWrap.querySelectorAll(".pin-dot") : [];
+  const lockError = document.getElementById("lockError");
+  const lockBioBtn = document.getElementById("lockBioBtn");
+  const lockCancelBtn = document.getElementById("lockCancelBtn");
+  const lockBackspaceBtn = document.getElementById("lockBackspaceBtn");
+  const pinKeyButtons = document.querySelectorAll(".pin-key[data-pin-key]");
+
+  let lockMode = "unlock"; // "unlock" | "setup-new" | "setup-confirm" | "change-verify" | "disable-verify"
+  let pinBuffer = "";
+  let pendingPin = "";
+  let isLocked = false;
+  let biometricAvailable = false;
+  let isBiometricPromptOpen = false;
+  let hiddenAt = 0;
+
+  function hasPin() {
+    return Boolean(localStorage.getItem(PIN_HASH_KEY));
+  }
+
+  function isBiometricEnabled() {
+    return hasPin() && localStorage.getItem(BIOMETRIC_KEY) === "1";
+  }
+
+  function getBiometricPlugin() {
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) {
+      return null;
+    }
+    return cap.Plugins && cap.Plugins.BiometricAuth ? cap.Plugins.BiometricAuth : null;
+  }
+
+  async function hashPin(pin) {
+    const input = "pocket-ledger:" + pin;
+    if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+      const bytes = new TextEncoder().encode(input);
+      const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    let hash = 2166136261;
+    for (let i = 0; i < input.length; i += 1) {
+      hash ^= input.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return "fb:" + (hash >>> 0).toString(16);
+  }
+
+  function setSecurityStatus(message, isError = false) {
+    if (!securityStatus) return;
+    if (!message) {
+      securityStatus.hidden = true;
+      securityStatus.textContent = "";
+      securityStatus.classList.remove("is-error");
+      return;
+    }
+    securityStatus.textContent = message;
+    securityStatus.classList.toggle("is-error", isError);
+    securityStatus.hidden = false;
+  }
+
+  function renderLockSettings() {
+    if (!lockStatusBadge || !pinSetupBtn || !pinDisableBtn || !biometricToggleBtn) return;
+    const pinActive = hasPin();
+    const bioOn = isBiometricEnabled();
+
+    if (!pinActive) {
+      lockStatusBadge.textContent = "Off";
+      pinSetupBtn.textContent = "Set PIN";
+      pinDisableBtn.hidden = true;
+      biometricToggleBtn.hidden = true;
+      return;
+    }
+
+    lockStatusBadge.textContent = bioOn && biometricAvailable ? "PIN + Biometric" : "PIN active";
+    pinSetupBtn.textContent = "Change PIN";
+    pinDisableBtn.hidden = false;
+    biometricToggleBtn.hidden = !biometricAvailable;
+    biometricToggleBtn.textContent = bioOn ? "Disable Biometric" : "Enable Biometric";
+  }
+
+  function updatePinDots() {
+    pinDotEls.forEach((dot, idx) => {
+      dot.classList.toggle("is-filled", idx < pinBuffer.length);
+    });
+  }
+
+  function clearLockError() {
+    if (lockError) {
+      lockError.hidden = true;
+      lockError.textContent = "";
+    }
+    if (pinDotsWrap) {
+      pinDotsWrap.classList.remove("is-error");
+    }
+  }
+
+  function showLockError(message) {
+    if (lockError) {
+      lockError.textContent = message;
+      lockError.hidden = false;
+    }
+    if (pinDotsWrap) {
+      pinDotsWrap.classList.remove("is-error");
+      void pinDotsWrap.offsetWidth;
+      pinDotsWrap.classList.add("is-error");
+    }
+    pinBuffer = "";
+    updatePinDots();
+  }
+
+  function configureLockCopy(mode) {
+    if (mode === "unlock") {
+      lockTitle.textContent = "Enter PIN";
+      lockSubtitle.textContent = "Pocket Ledger is locked";
+    } else if (mode === "setup-new") {
+      lockTitle.textContent = "Create PIN";
+      lockSubtitle.textContent = "Choose a 4-digit PIN";
+    } else if (mode === "setup-confirm") {
+      lockTitle.textContent = "Confirm PIN";
+      lockSubtitle.textContent = "Re-enter your 4-digit PIN";
+    } else if (mode === "change-verify") {
+      lockTitle.textContent = "Current PIN";
+      lockSubtitle.textContent = "Enter current PIN to change";
+    } else if (mode === "disable-verify") {
+      lockTitle.textContent = "Disable Lock";
+      lockSubtitle.textContent = "Enter current PIN to disable";
+    }
+  }
+
+  function openLockScreen(mode) {
+    if (!lockScreen) return;
+    lockMode = mode;
+    pinBuffer = "";
+    if (mode !== "setup-confirm") {
+      pendingPin = "";
+    }
+    isLocked = true;
+    configureLockCopy(mode);
+    clearLockError();
+    updatePinDots();
+
+    const isUnlockMode = mode === "unlock";
+    if (lockCancelBtn) lockCancelBtn.hidden = isUnlockMode;
+    if (lockBioBtn) lockBioBtn.hidden = !(isUnlockMode && isBiometricEnabled() && biometricAvailable);
+
+    lockScreen.hidden = false;
+    if (appShell) appShell.setAttribute("aria-hidden", "true");
+  }
+
+  function closeLockScreen() {
+    if (!lockScreen) return;
+    isLocked = false;
+    pinBuffer = "";
+    pendingPin = "";
+    hiddenAt = 0;
+    clearLockError();
+    updatePinDots();
+    lockScreen.hidden = true;
+    if (appShell) appShell.removeAttribute("aria-hidden");
+  }
+
+  async function triggerBiometricUnlock() {
+    const plugin = getBiometricPlugin();
+    if (!plugin || !biometricAvailable || !isBiometricEnabled() || !isLocked || lockMode !== "unlock") {
+      return;
+    }
+    if (isBiometricPromptOpen) return;
+    isBiometricPromptOpen = true;
+    try {
+      await plugin.authenticate({
+        title: "Unlock Pocket Ledger",
+        subtitle: "Use fingerprint or face to unlock",
+        negativeText: "Use PIN"
+      });
+      closeLockScreen();
+    } catch {
+      // User cancelled or tapped "Use PIN" — stay on PIN keypad
+    } finally {
+      isBiometricPromptOpen = false;
+    }
+  }
+
+  async function handleCompletePin(entered) {
+    if (lockMode === "unlock") {
+      const enteredHash = await hashPin(entered);
+      if (enteredHash === localStorage.getItem(PIN_HASH_KEY)) {
+        closeLockScreen();
+      } else {
+        showLockError("Incorrect PIN");
+      }
+      return;
+    }
+
+    if (lockMode === "setup-new") {
+      pendingPin = entered;
+      openLockScreen("setup-confirm");
+      return;
+    }
+
+    if (lockMode === "setup-confirm") {
+      if (entered !== pendingPin) {
+        pendingPin = "";
+        openLockScreen("setup-new");
+        showLockError("PINs didn't match. Try again");
+        return;
+      }
+      const hadPin = hasPin();
+      const pinHash = await hashPin(entered);
+      localStorage.setItem(PIN_HASH_KEY, pinHash);
+      closeLockScreen();
+      renderLockSettings();
+      setSecurityStatus(hadPin ? "PIN updated" : "PIN lock enabled");
+      return;
+    }
+
+    if (lockMode === "change-verify") {
+      const enteredHash = await hashPin(entered);
+      if (enteredHash === localStorage.getItem(PIN_HASH_KEY)) {
+        openLockScreen("setup-new");
+      } else {
+        showLockError("Incorrect PIN");
+      }
+      return;
+    }
+
+    if (lockMode === "disable-verify") {
+      const enteredHash = await hashPin(entered);
+      if (enteredHash === localStorage.getItem(PIN_HASH_KEY)) {
+        localStorage.removeItem(PIN_HASH_KEY);
+        localStorage.removeItem(BIOMETRIC_KEY);
+        closeLockScreen();
+        renderLockSettings();
+        setSecurityStatus("App lock disabled");
+      } else {
+        showLockError("Incorrect PIN");
+      }
+    }
+  }
+
+  function appendPinDigit(digit) {
+    if (!isLocked || pinBuffer.length >= 4) return;
+    clearLockError();
+    pinBuffer += digit;
+    updatePinDots();
+    if (pinBuffer.length === 4) {
+      const completed = pinBuffer;
+      setTimeout(() => {
+        handleCompletePin(completed);
+      }, 90);
+    }
+  }
+
+  function popPinDigit() {
+    if (!isLocked || pinBuffer.length === 0) return;
+    clearLockError();
+    pinBuffer = pinBuffer.slice(0, -1);
+    updatePinDots();
+  }
+
+  pinKeyButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      appendPinDigit(btn.dataset.pinKey || "");
+    });
+  });
+
+  if (lockBackspaceBtn) {
+    lockBackspaceBtn.addEventListener("click", popPinDigit);
+  }
+
+  if (lockCancelBtn) {
+    lockCancelBtn.addEventListener("click", () => {
+      if (lockMode !== "unlock") closeLockScreen();
+    });
+  }
+
+  if (lockBioBtn) {
+    lockBioBtn.addEventListener("click", () => {
+      triggerBiometricUnlock();
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (!isLocked) return;
+    if (/^[0-9]$/.test(event.key)) {
+      event.preventDefault();
+      appendPinDigit(event.key);
+    } else if (event.key === "Backspace") {
+      event.preventDefault();
+      popPinDigit();
+    } else if (event.key === "Escape" && lockMode !== "unlock") {
+      event.preventDefault();
+      closeLockScreen();
+    }
+  });
+
+  if (pinSetupBtn) {
+    pinSetupBtn.addEventListener("click", () => {
+      setSecurityStatus("");
+      openLockScreen(hasPin() ? "change-verify" : "setup-new");
+    });
+  }
+
+  if (pinDisableBtn) {
+    pinDisableBtn.addEventListener("click", () => {
+      if (!hasPin()) return;
+      setSecurityStatus("");
+      openLockScreen("disable-verify");
+    });
+  }
+
+  if (biometricToggleBtn) {
+    biometricToggleBtn.addEventListener("click", async () => {
+      if (!hasPin() || !biometricAvailable) return;
+      if (isBiometricEnabled()) {
+        localStorage.removeItem(BIOMETRIC_KEY);
+        renderLockSettings();
+        setSecurityStatus("Biometric unlock disabled");
+        return;
+      }
+      const plugin = getBiometricPlugin();
+      if (!plugin) return;
+      try {
+        await plugin.authenticate({
+          title: "Enable Biometric Unlock",
+          subtitle: "Confirm your fingerprint or face",
+          negativeText: "Cancel"
+        });
+        localStorage.setItem(BIOMETRIC_KEY, "1");
+        renderLockSettings();
+        setSecurityStatus("Biometric unlock enabled");
+      } catch {
+        setSecurityStatus("Biometric verification cancelled", true);
+      }
+    });
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (hasPin() && !isLocked && !isBiometricPromptOpen) {
+        hiddenAt = Date.now();
+      }
+      return;
+    }
+    if (document.visibilityState === "visible") {
+      if (hasPin() && !isLocked && hiddenAt > 0 && Date.now() - hiddenAt > 3000) {
+        openLockScreen("unlock");
+        if (isBiometricEnabled() && biometricAvailable) {
+          triggerBiometricUnlock();
+        }
+      }
+      hiddenAt = 0;
+    }
+  });
+
+  async function initAppLock() {
+    const plugin = getBiometricPlugin();
+    if (plugin && typeof plugin.isAvailable === "function") {
+      try {
+        const res = await plugin.isAvailable();
+        biometricAvailable = Boolean(res && res.available);
+      } catch {
+        biometricAvailable = false;
+      }
+    }
+    renderLockSettings();
+
+    if (hasPin()) {
+      openLockScreen("unlock");
+      if (isBiometricEnabled() && biometricAvailable) {
+        triggerBiometricUnlock();
+      }
+    }
+  }
+
   // Initial render
   setSheetMode("own");
   setActiveView("home");
   renderAll();
+  initAppLock();
 })();

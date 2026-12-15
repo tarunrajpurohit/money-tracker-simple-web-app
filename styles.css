@@ -1286,6 +1286,167 @@ body {
   }
 }
 
+/* Lock Screen Overlay */
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background-color: var(--bg-page);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px));
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.lock-brand {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--hairline);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.lock-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.lock-subtitle {
+  margin: 4px 0 22px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pin-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.pin-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--hairline-strong);
+  background-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.pin-dot.is-filled {
+  background-color: var(--text-primary);
+  border-color: var(--text-primary);
+  transform: scale(1.1);
+}
+
+.pin-dots.is-error .pin-dot {
+  border-color: var(--debt);
+  background-color: var(--debt);
+}
+
+.pin-dots.is-error {
+  animation: pin-shake 280ms var(--ease);
+}
+
+@keyframes pin-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.lock-error {
+  margin: 0 0 12px;
+  min-height: 18px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--debt);
+}
+
+.pin-keypad {
+  margin-top: 10px;
+  width: 100%;
+  max-width: 264px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.pin-key-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-key {
+  width: 100%;
+  height: 58px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.pin-key:hover {
+  background-color: var(--bg-hover);
+}
+
+.pin-key:active {
+  background-color: var(--bg-raised);
+  transform: scale(0.96);
+}
+
+.pin-key-action {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+
+.pin-key-action:hover {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+}
+
+.pin-key-text {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pin-key-text:hover {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .main-content,
   .toast,

@@ -157,6 +157,19 @@
             </div>
             <p class="backup-status" id="backupStatus" role="status" aria-live="polite" hidden></p>
           </article>
+
+          <article class="card backup-card" aria-label="App lock settings">
+            <div class="backup-head">
+              <span class="stat-label">App lock</span>
+              <span class="backup-counts" id="lockStatusBadge">Off</span>
+            </div>
+            <div class="backup-actions">
+              <button type="button" id="pinSetupBtn" class="btn btn-primary">Set PIN</button>
+              <button type="button" id="pinDisableBtn" class="btn btn-secondary" hidden>Disable PIN</button>
+              <button type="button" id="biometricToggleBtn" class="btn btn-secondary" hidden>Enable Biometric</button>
+            </div>
+            <p class="backup-status" id="securityStatus" role="status" aria-live="polite" hidden></p>
+          </article>
         </section>
       </div>
 
@@ -390,6 +403,67 @@
   <div class="toast" id="undoToast" role="status" aria-live="polite" hidden>
     <span class="toast-text" id="toastText">Removed</span>
     <button type="button" class="toast-action" id="undoBtn">Undo</button>
+  </div>
+
+  <!-- LOCK SCREEN OVERLAY -->
+  <div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockTitle" hidden>
+    <div class="lock-card">
+      <div class="lock-brand" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="4" y="11" width="16" height="10" rx="2"/>
+          <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+      </div>
+      <h2 class="lock-title" id="lockTitle">Enter PIN</h2>
+      <p class="lock-subtitle" id="lockSubtitle">Pocket Ledger is locked</p>
+
+      <div class="pin-dots" id="pinDots" aria-hidden="true">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+
+      <p class="lock-error" id="lockError" role="alert" aria-live="polite" hidden></p>
+
+      <div class="pin-keypad" role="group" aria-label="PIN keypad">
+        <button type="button" class="pin-key" data-pin-key="1">1</button>
+        <button type="button" class="pin-key" data-pin-key="2">2</button>
+        <button type="button" class="pin-key" data-pin-key="3">3</button>
+        <button type="button" class="pin-key" data-pin-key="4">4</button>
+        <button type="button" class="pin-key" data-pin-key="5">5</button>
+        <button type="button" class="pin-key" data-pin-key="6">6</button>
+        <button type="button" class="pin-key" data-pin-key="7">7</button>
+        <button type="button" class="pin-key" data-pin-key="8">8</button>
+        <button type="button" class="pin-key" data-pin-key="9">9</button>
+
+        <div class="pin-key-slot">
+          <button type="button" class="pin-key pin-key-action" id="lockBioBtn" aria-label="Unlock with biometric" hidden>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+              <path d="M2 12a10 10 0 0 1 18-6"/>
+              <path d="M2 16h.01"/>
+              <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
+              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
+              <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
+              <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+            </svg>
+          </button>
+          <button type="button" class="pin-key pin-key-text" id="lockCancelBtn" hidden>Cancel</button>
+        </div>
+
+        <button type="button" class="pin-key" data-pin-key="0">0</button>
+        <button type="button" class="pin-key pin-key-action" id="lockBackspaceBtn" aria-label="Delete digit">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/>
+            <line x1="18" y1="9" x2="12" y2="15"/>
+            <line x1="12" y1="9" x2="18" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>
