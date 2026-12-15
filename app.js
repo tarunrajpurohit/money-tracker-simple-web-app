@@ -58,6 +58,8 @@
   const undoToast = document.getElementById("undoToast");
   const toastText = document.getElementById("toastText");
   const undoBtn = document.getElementById("undoBtn");
+  const rowMenu = document.getElementById("rowMenu");
+  let activeMenuTrigger = null;
 
   function normalizeGroup(value) {
     if (typeof value !== "string") return "";
@@ -162,6 +164,19 @@
   const ICONS = {
     plus: () => makeIcon(["M12 5v14", "M5 12h14"]),
     chevron: () => makeIcon(["m9 18 6-6-6-6"], "group-chevron"),
+    more: () => {
+      const svg = makeIcon([]);
+      [5, 12, 19].forEach((cy) => {
+        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        c.setAttribute("cx", "12");
+        c.setAttribute("cy", String(cy));
+        c.setAttribute("r", "1.25");
+        c.setAttribute("fill", "currentColor");
+        c.setAttribute("stroke", "none");
+        svg.appendChild(c);
+      });
+      return svg;
+    },
     edit: () =>
       makeIcon([
         "M12 20h9",
@@ -395,50 +410,50 @@
     amountSpan.textContent = formatMoney(bucket.subtotal);
     tdAmount.appendChild(amountSpan);
 
-    // Actions
+    // Actions dropdown trigger
     const tdActions = document.createElement("td");
     tdActions.className = "col-actions";
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "row-actions";
 
-    const addToGroupBtn = document.createElement("button");
-    addToGroupBtn.type = "button";
-    addToGroupBtn.className = "icon-btn";
-    addToGroupBtn.title = "Add to group";
-    addToGroupBtn.setAttribute("aria-label", "Add entry to " + bucket.name);
-    addToGroupBtn.appendChild(ICONS.plus());
-    addToGroupBtn.addEventListener("click", (e) => {
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "icon-btn";
+    menuBtn.title = "Actions";
+    menuBtn.setAttribute("aria-label", "Actions for " + bucket.name);
+    menuBtn.setAttribute("aria-haspopup", "menu");
+    menuBtn.appendChild(ICONS.more());
+    menuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      setEntryType(bucket.type);
-      entryGroupInput.value = bucket.name;
-      openSheet();
+      openRowMenu(menuBtn, [
+        {
+          label: "Add",
+          icon: ICONS.plus,
+          onSelect: () => {
+            setEntryType(bucket.type);
+            entryGroupInput.value = bucket.name;
+            openSheet();
+          }
+        },
+        {
+          label: "Rename",
+          icon: ICONS.edit,
+          onSelect: () => {
+            editingId = null;
+            editingGroupKey = bucket.key;
+            renderTable();
+          }
+        },
+        {
+          label: "Delete",
+          icon: ICONS.trash,
+          danger: true,
+          onSelect: () => deleteGroup(bucket.key)
+        }
+      ]);
     });
 
-    const renameBtn = document.createElement("button");
-    renameBtn.type = "button";
-    renameBtn.className = "icon-btn";
-    renameBtn.title = "Rename group";
-    renameBtn.setAttribute("aria-label", "Rename group " + bucket.name);
-    renameBtn.appendChild(ICONS.edit());
-    renameBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      editingId = null;
-      editingGroupKey = bucket.key;
-      renderTable();
-    });
-
-    const deleteGroupBtn = document.createElement("button");
-    deleteGroupBtn.type = "button";
-    deleteGroupBtn.className = "icon-btn is-danger";
-    deleteGroupBtn.title = "Delete group";
-    deleteGroupBtn.setAttribute("aria-label", "Delete group " + bucket.name);
-    deleteGroupBtn.appendChild(ICONS.trash());
-    deleteGroupBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      deleteGroup(bucket.key);
-    });
-
-    actionsWrap.append(addToGroupBtn, renameBtn, deleteGroupBtn);
+    actionsWrap.appendChild(menuBtn);
     tdActions.appendChild(actionsWrap);
 
     tr.addEventListener("click", () => {
@@ -584,23 +599,31 @@
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "row-actions";
 
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "icon-btn";
-    editBtn.title = "Edit";
-    editBtn.setAttribute("aria-label", "Edit " + entry.title);
-    editBtn.appendChild(ICONS.edit());
-    editBtn.addEventListener("click", () => startEditing(entry.id));
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "icon-btn";
+    menuBtn.title = "Actions";
+    menuBtn.setAttribute("aria-label", "Actions for " + entry.title);
+    menuBtn.setAttribute("aria-haspopup", "menu");
+    menuBtn.appendChild(ICONS.more());
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRowMenu(menuBtn, [
+        {
+          label: "Edit",
+          icon: ICONS.edit,
+          onSelect: () => startEditing(entry.id)
+        },
+        {
+          label: "Delete",
+          icon: ICONS.trash,
+          danger: true,
+          onSelect: () => deleteEntry(entry.id)
+        }
+      ]);
+    });
 
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "icon-btn is-danger";
-    deleteBtn.title = "Delete";
-    deleteBtn.setAttribute("aria-label", "Delete " + entry.title);
-    deleteBtn.appendChild(ICONS.trash());
-    deleteBtn.addEventListener("click", () => deleteEntry(entry.id));
-
-    actionsWrap.append(editBtn, deleteBtn);
+    actionsWrap.appendChild(menuBtn);
     tdActions.appendChild(actionsWrap);
 
     tr.addEventListener("dblclick", (e) => {
@@ -765,10 +788,68 @@
   }
 
   function renderAll() {
+    closeRowMenu();
     renderSummary();
     renderGroupSuggestions();
     renderTable();
   }
+
+  function closeRowMenu() {
+    if (rowMenu.hidden) return;
+    rowMenu.hidden = true;
+    rowMenu.textContent = "";
+    activeMenuTrigger = null;
+  }
+
+  function openRowMenu(triggerBtn, items) {
+    if (!rowMenu.hidden && activeMenuTrigger === triggerBtn) {
+      closeRowMenu();
+      return;
+    }
+
+    rowMenu.textContent = "";
+    activeMenuTrigger = triggerBtn;
+
+    for (const item of items) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row-menu-item" + (item.danger ? " is-danger" : "");
+      btn.setAttribute("role", "menuitem");
+      btn.appendChild(item.icon());
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = item.label;
+      btn.appendChild(labelSpan);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeRowMenu();
+        item.onSelect();
+      });
+      rowMenu.appendChild(btn);
+    }
+
+    rowMenu.style.visibility = "hidden";
+    rowMenu.hidden = false;
+
+    const rect = triggerBtn.getBoundingClientRect();
+    const menuRect = rowMenu.getBoundingClientRect();
+    const gap = 4;
+    const rightAlignedLeft = Math.max(8, rect.right - menuRect.width);
+    const fitsBelow = rect.bottom + gap + menuRect.height <= window.innerHeight - 8;
+    const topPos = fitsBelow ? rect.bottom + gap : Math.max(8, rect.top - gap - menuRect.height);
+
+    rowMenu.style.left = rightAlignedLeft + "px";
+    rowMenu.style.top = topPos + "px";
+    rowMenu.style.visibility = "visible";
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!rowMenu.hidden && !rowMenu.contains(e.target) && e.target !== activeMenuTrigger) {
+      closeRowMenu();
+    }
+  });
+
+  window.addEventListener("scroll", closeRowMenu, true);
+  window.addEventListener("resize", closeRowMenu);
 
   function startEditing(id) {
     editingGroupKey = null;
@@ -850,8 +931,14 @@
   sheetCloseBtn.addEventListener("click", closeSheet);
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && entrySection.classList.contains("is-open")) {
-      closeSheet();
+    if (e.key === "Escape") {
+      if (!rowMenu.hidden) {
+        closeRowMenu();
+        return;
+      }
+      if (entrySection.classList.contains("is-open")) {
+        closeSheet();
+      }
     }
   });
 

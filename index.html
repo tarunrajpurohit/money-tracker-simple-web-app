@@ -196,7 +196,7 @@
                 <tr>
                   <th scope="col" class="col-title">Title</th>
                   <th scope="col" class="col-amount">Amount</th>
-                  <th scope="col" class="col-actions">Actions</th>
+                  <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody id="ledgerBody"></tbody>
@@ -224,6 +224,8 @@
       <line x1="5" y1="12" x2="19" y2="12"/>
     </svg>
   </button>
+
+  <div class="row-menu" id="rowMenu" role="menu" hidden></div>
 
   <div class="toast" id="undoToast" role="status" aria-live="polite" hidden>
     <span class="toast-text" id="toastText">Removed</span>

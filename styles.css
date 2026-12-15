@@ -569,6 +569,7 @@ body {
 
 .ledger-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
@@ -618,12 +619,13 @@ body {
 }
 
 .col-amount {
-  width: 180px;
+  width: 140px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .col-actions {
-  width: 128px;
+  width: 84px;
   text-align: right;
 }
 
@@ -646,6 +648,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .group-chevron {
@@ -663,6 +666,9 @@ body {
 .group-name {
   font-weight: 500;
   color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .group-count {
@@ -917,6 +923,61 @@ body {
   background-color: rgba(253, 251, 247, 0.22);
 }
 
+/* Row dropdown menu */
+.row-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 132px;
+  padding: 4px;
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row-menu-item {
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.row-menu-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.row-menu-item svg {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.row-menu-item.is-danger {
+  color: var(--debt);
+}
+
+.row-menu-item.is-danger svg {
+  color: var(--debt);
+}
+
+.row-menu-item.is-danger:hover {
+  background-color: var(--debt-soft);
+}
+
 /* Mobile sheet & FAB defaults (desktop hidden) */
 .sheet-backdrop,
 .sheet-handle,
@@ -1074,16 +1135,23 @@ body {
   }
 
   .col-amount {
-    width: 104px;
+    width: 96px;
   }
 
   .col-actions {
-    width: 84px;
+    width: 72px;
+    padding-left: 4px !important;
+    padding-right: 12px !important;
   }
 
   .icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .row-menu-item {
+    height: 40px;
+    font-size: 14px;
   }
 
   /* Native mobile bottom sheet */
