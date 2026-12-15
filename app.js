@@ -2272,6 +2272,22 @@
     shareJsonBtn.addEventListener("click", async () => {
       const payload = buildJsonPayload();
       const filename = "pocket-ledger-backup-" + todayIso() + ".json";
+      const nativeShare = getNativeSharePlugin();
+      if (nativeShare && typeof nativeShare.shareFile === "function") {
+        try {
+          const base64Data = await blobToBase64(new Blob([payload], { type: "application/json" }));
+          await nativeShare.shareFile({
+            title: "Pocket Ledger Backup",
+            filename,
+            mimeType: "application/json",
+            base64Data
+          });
+          setBackupStatus("Backup shared");
+          return;
+        } catch {
+          // Fall through to web share / download
+        }
+      }
       try {
         if (navigator.share) {
           const file = new File([payload], filename, { type: "application/json" });
@@ -3165,10 +3181,47 @@
     });
   }
 
+  function getNativeSharePlugin() {
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) {
+      return null;
+    }
+    return cap.Plugins && cap.Plugins.NativeShare ? cap.Plugins.NativeShare : null;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = typeof reader.result === "string" ? reader.result : "";
+        const idx = res.indexOf(",");
+        resolve(idx !== -1 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error("Failed to read blob"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   async function shareReceiptImage() {
     const blob = await renderReceiptPngBlob();
     if (!blob) return;
     const filename = "pocket-ledger-receipt-" + todayIso() + ".png";
+    const nativeShare = getNativeSharePlugin();
+    if (nativeShare && typeof nativeShare.shareFile === "function") {
+      try {
+        const base64Data = await blobToBase64(blob);
+        await nativeShare.shareFile({
+          title: "Pocket Ledger Receipt",
+          filename,
+          mimeType: "image/png",
+          base64Data
+        });
+        return;
+      } catch {
+        showInfoToast("Could not open share sheet");
+        return;
+      }
+    }
     try {
       if (navigator.share) {
         const file = new File([blob], filename, { type: "image/png" });
@@ -3196,6 +3249,18 @@
 
   async function copyTextReceipt() {
     const text = buildTextReceipt();
+    const nativeShare = getNativeSharePlugin();
+    if (nativeShare && typeof nativeShare.shareText === "function") {
+      try {
+        await nativeShare.shareText({
+          title: "Pocket Ledger Receipt",
+          text
+        });
+        return;
+      } catch {
+        // Fall through to clipboard
+      }
+    }
     try {
       if (navigator.share) {
         await navigator.share({ title: "Pocket Ledger Receipt", text });
