@@ -16,7 +16,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#f7f4ee"));
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#f7f8fa"));
 
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());

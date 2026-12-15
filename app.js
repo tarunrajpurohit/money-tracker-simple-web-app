@@ -47,8 +47,6 @@
   const netBalanceValue = document.getElementById("netBalanceValue");
   const barOwn = document.getElementById("barOwn");
   const barDebt = document.getElementById("barDebt");
-  const ownPctText = document.getElementById("ownPctText");
-  const debtPctText = document.getElementById("debtPctText");
   const totalOwnValue = document.getElementById("totalOwnValue");
   const totalDebtValue = document.getElementById("totalDebtValue");
 
@@ -56,6 +54,8 @@
   const countAll = document.getElementById("countAll");
   const countOwn = document.getElementById("countOwn");
   const countDebt = document.getElementById("countDebt");
+  const searchToggleBtn = document.getElementById("searchToggleBtn");
+  const searchRow = document.getElementById("searchRow");
   const searchInput = document.getElementById("searchInput");
 
   const ledgerBody = document.getElementById("ledgerBody");
@@ -701,16 +701,11 @@
     if (gross === 0) {
       barOwn.style.transform = "scaleX(0)";
       barDebt.style.transform = "scaleX(0)";
-      ownPctText.textContent = "0%";
-      debtPctText.textContent = "0%";
     } else {
       const ownRatio = totalOwn / gross;
       const debtRatio = totalDebt / gross;
       barOwn.style.transform = `scaleX(${ownRatio.toFixed(4)})`;
       barDebt.style.transform = `scaleX(${debtRatio.toFixed(4)})`;
-      const ownPct = Math.round(ownRatio * 100);
-      ownPctText.textContent = ownPct + "%";
-      debtPctText.textContent = 100 - ownPct + "%";
     }
   }
 
@@ -1251,6 +1246,20 @@
       });
       renderTable();
     });
+  });
+
+  searchToggleBtn.addEventListener("click", () => {
+    const opening = searchRow.hidden;
+    searchRow.hidden = !opening;
+    searchToggleBtn.classList.toggle("is-active", opening);
+    searchToggleBtn.setAttribute("aria-expanded", String(opening));
+    if (opening) {
+      searchInput.focus();
+    } else if (searchQuery) {
+      searchQuery = "";
+      searchInput.value = "";
+      renderTable();
+    }
   });
 
   searchInput.addEventListener("input", () => {
