@@ -32,49 +32,46 @@
     <main class="main-content">
       <!-- HOME VIEW -->
       <div class="tab-view" id="viewHome" data-view="home">
-        <section class="summary-grid" aria-label="Balance overview">
-          <article class="card net-card">
+        <section class="card summary-card" aria-label="Balance overview">
+          <div class="summary-top">
             <div class="stat-block">
               <span class="stat-label">Net balance</span>
               <div class="net-figure" id="netBalanceValue">0</div>
             </div>
 
-            <div class="balance-bar-wrap" aria-label="Money owned versus debt">
-              <div class="balance-bar-track">
-                <div class="balance-bar-own" id="barOwn"></div>
-                <div class="balance-bar-debt" id="barDebt"></div>
-              </div>
-              <div class="balance-legend">
-                <span class="legend-item">
+            <div class="summary-pair">
+              <div class="pair-item">
+                <span class="pair-label">
                   <span class="dot dot-own" aria-hidden="true"></span>
                   <span>I own</span>
-                  <span class="legend-pct" id="ownPctText">0%</span>
                 </span>
-                <span class="legend-item">
+                <span class="pair-figure text-own" id="totalOwnValue">0</span>
+              </div>
+              <div class="pair-item">
+                <span class="pair-label">
                   <span class="dot dot-debt" aria-hidden="true"></span>
                   <span>Debt</span>
-                  <span class="legend-pct" id="debtPctText">0%</span>
                 </span>
+                <span class="pair-figure text-debt" id="totalDebtValue">0</span>
               </div>
             </div>
-          </article>
+          </div>
 
-          <div class="side-stats">
-            <article class="card stat-card">
-              <div class="stat-card-head">
-                <span class="dot dot-own" aria-hidden="true"></span>
-                <span class="stat-label">I own</span>
-              </div>
-              <div class="stat-figure text-own" id="totalOwnValue">0</div>
-            </article>
-
-            <article class="card stat-card">
-              <div class="stat-card-head">
-                <span class="dot dot-debt" aria-hidden="true"></span>
-                <span class="stat-label">Debt</span>
-              </div>
-              <div class="stat-figure text-debt" id="totalDebtValue">0</div>
-            </article>
+          <div class="balance-bar-wrap" aria-label="Money owned versus debt">
+            <div class="balance-bar-track">
+              <div class="balance-bar-own" id="barOwn"></div>
+              <div class="balance-bar-debt" id="barDebt"></div>
+            </div>
+            <div class="balance-legend">
+              <span class="legend-item">
+                <span>I own</span>
+                <span class="legend-pct" id="ownPctText">0%</span>
+              </span>
+              <span class="legend-item">
+                <span>Debt</span>
+                <span class="legend-pct" id="debtPctText">0%</span>
+              </span>
+            </div>
           </div>
         </section>
 
@@ -182,15 +179,16 @@
 
       <!-- EXPENSES VIEW -->
       <div class="tab-view" id="viewExpenses" data-view="expenses" hidden>
-        <section class="side-stats" aria-label="Expenses summary">
-          <article class="card stat-card">
+        <section class="card summary-card summary-pair-card" aria-label="Expenses summary">
+          <div class="pair-item">
             <span class="stat-label">Total spent</span>
-            <div class="stat-figure text-debt" id="expensesTotalValue">0</div>
-          </article>
-          <article class="card stat-card">
+            <div class="pair-figure text-debt" id="expensesTotalValue">0</div>
+          </div>
+          <div class="pair-divider" aria-hidden="true"></div>
+          <div class="pair-item">
             <span class="stat-label">This month</span>
-            <div class="stat-figure" id="expensesMonthValue">0</div>
-          </article>
+            <div class="pair-figure" id="expensesMonthValue">0</div>
+          </div>
         </section>
 
         <section class="ledger-section" aria-label="Expenses list">
