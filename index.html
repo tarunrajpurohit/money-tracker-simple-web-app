@@ -127,24 +127,25 @@
               <span class="backup-counts" id="backupSummaryMeta">0 ledger · 0 expenses · 0 goals</span>
             </div>
             <div class="backup-actions">
-              <button type="button" id="exportJsonBtn" class="btn btn-primary">Download JSON</button>
-              <button type="button" id="copyJsonBtn" class="btn btn-secondary">Copy JSON</button>
+              <button type="button" id="exportCsvBtn" class="btn btn-primary">Download CSV</button>
+              <button type="button" id="copyCsvBtn" class="btn btn-secondary">Copy CSV</button>
+              <button type="button" id="sampleCsvBtn" class="btn btn-secondary">Sample CSV</button>
             </div>
           </article>
 
           <article class="card backup-card">
             <div class="backup-head">
-              <span class="stat-label">Import</span>
+              <span class="stat-label">Import CSV</span>
               <label class="btn btn-secondary file-btn">
                 <span>Choose file</span>
-                <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+                <input type="file" id="importFileInput" accept=".csv,text/csv" hidden>
               </label>
             </div>
             <textarea
               id="importTextarea"
               class="input-control import-textarea"
               rows="5"
-              placeholder="Paste JSON backup"
+              placeholder="section,title,group,amount,saved,date"
               spellcheck="false"
             ></textarea>
             <div class="import-footer">

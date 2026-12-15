@@ -67,8 +67,9 @@
 
   // DOM references — Backup
   const backupSummaryMeta = document.getElementById("backupSummaryMeta");
-  const exportJsonBtn = document.getElementById("exportJsonBtn");
-  const copyJsonBtn = document.getElementById("copyJsonBtn");
+  const exportCsvBtn = document.getElementById("exportCsvBtn");
+  const copyCsvBtn = document.getElementById("copyCsvBtn");
+  const sampleCsvBtn = document.getElementById("sampleCsvBtn");
   const importFileInput = document.getElementById("importFileInput");
   const importTextarea = document.getElementById("importTextarea");
   const modeButtons = document.querySelectorAll(".mode-option");
@@ -1796,19 +1797,97 @@
     showUndoToast("Removed", { kind: "goal", item: removed, index });
   }
 
-  // Backup (Import / Export) Logic
-  function buildBackupPayload() {
-    return JSON.stringify(
-      {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        entries,
-        expenses,
-        goals
-      },
-      null,
-      2
-    );
+  // Backup (CSV Import / Export & Sample)
+  const CSV_HEADER = ["section", "title", "group", "amount", "saved", "date"];
+
+  function csvEscape(value) {
+    const str = value === null || value === undefined ? "" : String(value);
+    if (/[",\r\n]/.test(str)) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function toCsvString(rows) {
+    return rows.map((row) => row.map(csvEscape).join(",")).join("\n");
+  }
+
+  function buildCsvPayload() {
+    const rows = [CSV_HEADER];
+    for (const item of entries) {
+      rows.push([item.type, item.title, item.group || "", item.amount, "", ""]);
+    }
+    for (const item of expenses) {
+      rows.push(["expense", item.title, item.category || "", item.amount, "", item.date || ""]);
+    }
+    for (const goal of goals) {
+      rows.push(["goal", goal.title, "", goal.target, goal.saved, ""]);
+    }
+    return toCsvString(rows);
+  }
+
+  function buildSampleCsv() {
+    const today = todayIso();
+    return toCsvString([
+      CSV_HEADER,
+      ["own", "Checking account", "Bank", 4500, "", ""],
+      ["own", "Office payment 1", "Office", 1200, "", ""],
+      ["debt", "Credit card", "Loan", 1000, "", ""],
+      ["expense", "Lunch", "Food", 250, "", today],
+      ["goal", "Emergency fund", "", 50000, 12000, ""]
+    ]);
+  }
+
+  function parseCsvRows(text) {
+    const clean = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < clean.length; i += 1) {
+      const ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean[i + 1] === '"') {
+            cell += '"';
+            i += 1;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          cell += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(cell);
+        cell = "";
+      } else if (ch === "\n") {
+        row.push(cell);
+        if (row.some((c) => c.trim() !== "")) rows.push(row);
+        row = [];
+        cell = "";
+      } else {
+        cell += ch;
+      }
+    }
+
+    row.push(cell);
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    return rows;
+  }
+
+  function downloadCsvFile(filename, content) {
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function renderBackupMeta() {
@@ -1823,22 +1902,13 @@
     backupStatus.hidden = false;
   }
 
-  exportJsonBtn.addEventListener("click", () => {
-    const payload = buildBackupPayload();
-    const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "pocket-ledger-backup-" + todayIso() + ".json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setBackupStatus("Exported JSON");
+  exportCsvBtn.addEventListener("click", () => {
+    downloadCsvFile("pocket-ledger-" + todayIso() + ".csv", buildCsvPayload());
+    setBackupStatus("Exported CSV");
   });
 
-  copyJsonBtn.addEventListener("click", async () => {
-    const payload = buildBackupPayload();
+  copyCsvBtn.addEventListener("click", async () => {
+    const payload = buildCsvPayload();
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(payload);
@@ -1847,11 +1917,18 @@
         importTextarea.select();
         document.execCommand("copy");
       }
-      setBackupStatus("Copied JSON backup");
+      setBackupStatus("Copied CSV");
     } catch {
       importTextarea.value = payload;
-      setBackupStatus("Shown in box below to copy");
+      setBackupStatus("Shown below to copy");
     }
+  });
+
+  sampleCsvBtn.addEventListener("click", () => {
+    const sample = buildSampleCsv();
+    importTextarea.value = sample;
+    downloadCsvFile("pocket-ledger-sample.csv", sample);
+    setBackupStatus("Sample CSV ready");
   });
 
   modeButtons.forEach((btn) => {
@@ -1884,10 +1961,12 @@
     applyImportText(importTextarea.value);
   });
 
-  function mergeById(existing, incoming) {
-    const map = new Map(existing.map((item) => [item.id, item]));
+  function mergeByKey(existing, incoming, keyFn) {
+    const map = new Map(existing.map((item) => [keyFn(item), item]));
     for (const item of incoming) {
-      map.set(item.id, item);
+      const k = keyFn(item);
+      const prev = map.get(k);
+      map.set(k, prev ? { ...item, id: prev.id, createdAt: prev.createdAt } : item);
     }
     return Array.from(map.values());
   }
@@ -1895,35 +1974,71 @@
   function applyImportText(rawText) {
     const trimmed = rawText.trim();
     if (!trimmed) {
-      setBackupStatus("Paste JSON or choose a file", true);
+      setBackupStatus("Paste CSV or choose a file", true);
       return;
     }
 
-    let parsed;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch {
-      setBackupStatus("Invalid JSON", true);
+    const rows = parseCsvRows(trimmed);
+    if (rows.length < 2) {
+      setBackupStatus("Add a header row and at least 1 data row", true);
       return;
     }
 
-    let inEntries = [];
-    let inExpenses = [];
-    let inGoals = [];
+    const headers = rows[0].map((h) => h.trim().toLowerCase());
+    const colIndex = (aliases, fallback) => {
+      for (const name of aliases) {
+        const idx = headers.indexOf(name);
+        if (idx !== -1) return idx;
+      }
+      return fallback;
+    };
 
-    if (Array.isArray(parsed)) {
-      inEntries = sanitizeEntries(parsed);
-    } else if (parsed && typeof parsed === "object") {
-      inEntries = sanitizeEntries(parsed.entries);
-      inExpenses = sanitizeExpenses(parsed.expenses);
-      inGoals = sanitizeGoals(parsed.goals);
-    } else {
-      setBackupStatus("Invalid backup format", true);
-      return;
+    const idxSection = colIndex(["section", "type", "kind"], 0);
+    const idxTitle = colIndex(["title", "name", "item"], 1);
+    const idxGroup = colIndex(["group", "category"], 2);
+    const idxAmount = colIndex(["amount", "target", "value"], 3);
+    const idxSaved = colIndex(["saved", "progress"], 4);
+    const idxDate = colIndex(["date"], 5);
+
+    const rawEntries = [];
+    const rawExpenses = [];
+    const rawGoals = [];
+
+    for (let i = 1; i < rows.length; i += 1) {
+      const cols = rows[i];
+      const sectionRaw = (cols[idxSection] || "own").trim().toLowerCase();
+      const title = (cols[idxTitle] || "").trim();
+      const group = cols[idxGroup] || "";
+      const amount = Number.parseFloat(String(cols[idxAmount] || "").replace(/,/g, ""));
+      const saved = Number.parseFloat(String(cols[idxSaved] || "").replace(/,/g, ""));
+      const date = (cols[idxDate] || "").trim();
+
+      if (!title || !Number.isFinite(amount) || amount <= 0) continue;
+
+      if (sectionRaw === "expense" || sectionRaw === "expenses") {
+        rawExpenses.push({ title, category: group, amount, date });
+      } else if (sectionRaw === "goal" || sectionRaw === "goals") {
+        rawGoals.push({
+          title,
+          target: amount,
+          saved: Number.isFinite(saved) && saved >= 0 ? saved : 0
+        });
+      } else if (sectionRaw === "debt" || sectionRaw === "own" || sectionRaw === "i own") {
+        rawEntries.push({
+          type: sectionRaw === "debt" ? "debt" : "own",
+          title,
+          group,
+          amount
+        });
+      }
     }
+
+    const inEntries = sanitizeEntries(rawEntries);
+    const inExpenses = sanitizeExpenses(rawExpenses);
+    const inGoals = sanitizeGoals(rawGoals);
 
     if (inEntries.length + inExpenses.length + inGoals.length === 0) {
-      setBackupStatus("No valid records found", true);
+      setBackupStatus("No valid CSV rows found", true);
       return;
     }
 
@@ -1932,9 +2047,17 @@
       expenses = inExpenses;
       goals = inGoals;
     } else {
-      entries = mergeById(entries, inEntries);
-      expenses = mergeById(expenses, inExpenses);
-      goals = mergeById(goals, inGoals);
+      entries = mergeByKey(
+        entries,
+        inEntries,
+        (x) => x.type + "|" + x.title.toLowerCase() + "|" + (x.group || "").toLowerCase()
+      );
+      expenses = mergeByKey(
+        expenses,
+        inExpenses,
+        (x) => x.title.toLowerCase() + "|" + (x.category || "").toLowerCase() + "|" + (x.date || "")
+      );
+      goals = mergeByKey(goals, inGoals, (x) => x.title.toLowerCase());
     }
 
     saveEntries();
