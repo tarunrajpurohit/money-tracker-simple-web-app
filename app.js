@@ -28,6 +28,11 @@
   const totalOwnValue = document.getElementById("totalOwnValue");
   const totalDebtValue = document.getElementById("totalDebtValue");
 
+  const entrySection = document.getElementById("entrySection");
+  const sheetBackdrop = document.getElementById("sheetBackdrop");
+  const sheetCloseBtn = document.getElementById("sheetCloseBtn");
+  const fabAddBtn = document.getElementById("fabAddBtn");
+
   const entryForm = document.getElementById("entryForm");
   const typeButtons = document.querySelectorAll(".type-option");
   const entryTitleInput = document.getElementById("entryTitle");
@@ -406,7 +411,7 @@
       e.stopPropagation();
       setEntryType(bucket.type);
       entryGroupInput.value = bucket.name;
-      entryTitleInput.focus();
+      openSheet();
     });
 
     const renameBtn = document.createElement("button");
@@ -813,6 +818,43 @@
     }, 5000);
   }
 
+  function isMobileSheet() {
+    return window.matchMedia("(max-width: 680px)").matches;
+  }
+
+  function openSheet() {
+    if (isMobileSheet()) {
+      entrySection.classList.add("is-open");
+      sheetBackdrop.hidden = false;
+      requestAnimationFrame(() => entryTitleInput.focus());
+    } else {
+      entryTitleInput.focus();
+    }
+  }
+
+  function closeSheet() {
+    entrySection.classList.remove("is-open");
+    sheetBackdrop.hidden = true;
+    formError.hidden = true;
+    if (document.activeElement && entrySection.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
+  fabAddBtn.addEventListener("click", () => {
+    entryGroupInput.value = "";
+    openSheet();
+  });
+
+  sheetBackdrop.addEventListener("click", closeSheet);
+  sheetCloseBtn.addEventListener("click", closeSheet);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && entrySection.classList.contains("is-open")) {
+      closeSheet();
+    }
+  });
+
   typeButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       setEntryType(btn.dataset.type);
@@ -861,8 +903,12 @@
     saveEntries();
     entryTitleInput.value = "";
     entryAmountInput.value = "";
-    entryTitleInput.focus();
     renderAll();
+    if (isMobileSheet()) {
+      closeSheet();
+    } else {
+      entryTitleInput.focus();
+    }
   });
 
   [entryTitleInput, entryAmountInput].forEach((input) => {

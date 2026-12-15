@@ -46,6 +46,8 @@
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -56,6 +58,16 @@ body {
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;
+}
+
+.btn,
+.icon-btn,
+.type-option,
+.filter-tab,
+.fab {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 [hidden] {
@@ -905,6 +917,14 @@ body {
   background-color: rgba(253, 251, 247, 0.22);
 }
 
+/* Mobile sheet & FAB defaults (desktop hidden) */
+.sheet-backdrop,
+.sheet-handle,
+.sheet-header,
+.fab {
+  display: none;
+}
+
 /* Keyboard focus ring */
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -948,24 +968,90 @@ body {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 680px) {
   .app-shell {
-    padding: max(16px, env(safe-area-inset-top, 0px)) 16px calc(48px + env(safe-area-inset-bottom, 0px));
+    padding: max(8px, env(safe-area-inset-top, 0px)) 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 56px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    background-color: var(--bg-page);
+  }
+
+  .main-content {
+    padding-top: 16px;
+    gap: 16px;
+  }
+
+  .summary-grid {
+    gap: 12px;
+  }
+
+  .net-card {
+    padding: 16px 20px;
+    gap: 16px;
+  }
+
+  .net-figure {
+    font-size: 28px;
   }
 
   .side-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .stat-card {
+    padding: 16px;
+    gap: 8px;
+  }
+
+  .stat-figure {
+    font-size: 20px;
+  }
+
+  .ledger-toolbar {
+    padding: 12px 16px;
+    gap: 12px;
+  }
+
+  .filter-tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .filter-tab {
+    height: 36px;
+    justify-content: center;
   }
 
   .search-box {
     width: 100%;
   }
 
-  .ledger-table thead th,
-  .ledger-table tbody td,
+  .search-input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .ledger-table thead th {
+    height: 36px;
+    padding: 0 16px;
+  }
+
+  .ledger-table tbody td {
+    min-height: 52px;
+    padding: 12px 16px;
+  }
+
   .ledger-total-row td {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding: 0 16px;
   }
 
   .ledger-table tbody tr.is-grouped-child td.col-title {
@@ -981,12 +1067,140 @@ body {
     width: 100%;
   }
 
+  .edit-input,
+  .edit-select {
+    height: 40px;
+    font-size: 16px;
+  }
+
   .col-amount {
-    width: 120px;
+    width: 104px;
   }
 
   .col-actions {
-    width: 96px;
+    width: 84px;
+  }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Native mobile bottom sheet */
+  .sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(31, 27, 22, 0.36);
+    z-index: 45;
+  }
+
+  .entry-section {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    background-color: var(--bg-surface);
+    border-top: 1px solid var(--hairline-strong);
+    border-radius: 20px 20px 0 0;
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -12px 32px rgba(31, 27, 22, 0.14);
+    transform: translateY(105%);
+    transition: transform 240ms var(--ease);
+    gap: 12px;
+  }
+
+  .entry-section.is-open {
+    transform: translateY(0);
+  }
+
+  .sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: var(--hairline-strong);
+    margin: 0 auto 2px;
+  }
+
+  .sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sheet-title {
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .entry-form {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    padding: 0;
+    gap: 12px;
+  }
+
+  .type-option {
+    height: 40px;
+    font-size: 14px;
+  }
+
+  .entry-form .input-control {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .entry-form .input-mono {
+    text-align: left;
+  }
+
+  .field-title,
+  .field-group-name,
+  .field-amount {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .entry-form .add-btn {
+    height: 44px;
+    font-size: 15px;
+  }
+
+  /* Native mobile squircle FAB */
+  .fab {
+    position: fixed;
+    right: 20px;
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 56px;
+    height: 56px;
+    border: 0;
+    border-radius: 16px;
+    background-color: var(--text-primary);
+    color: var(--bg-surface);
+    box-shadow: 0 6px 20px rgba(31, 27, 22, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 35;
+    transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  }
+
+  .fab:active {
+    transform: scale(0.95);
+  }
+
+  .toast {
+    left: 16px;
+    right: 88px;
+    bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    justify-content: space-between;
   }
 }
 
@@ -998,7 +1212,9 @@ body {
   .btn,
   .icon-btn,
   .type-option,
-  .filter-tab {
+  .filter-tab,
+  .entry-section,
+  .fab {
     animation: none;
     transition: none;
   }

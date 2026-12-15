@@ -76,7 +76,19 @@
         </div>
       </section>
 
-      <section class="entry-section" aria-label="Add entry">
+      <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+      <section class="entry-section" id="entrySection" aria-label="Add entry">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <span class="sheet-title">New entry</span>
+          <button type="button" id="sheetCloseBtn" class="icon-btn" aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
         <form id="entryForm" class="card entry-form" novalidate>
           <div class="type-switch" role="radiogroup" aria-label="Entry type">
             <button type="button" class="type-option is-active" data-type="own" role="radio" aria-checked="true">
@@ -205,6 +217,13 @@
       </section>
     </main>
   </div>
+
+  <button type="button" id="fabAddBtn" class="fab" aria-label="Add entry">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="5" x2="12" y2="19"/>
+      <line x1="5" y1="12" x2="19" y2="12"/>
+    </svg>
+  </button>
 
   <div class="toast" id="undoToast" role="status" aria-live="polite" hidden>
     <span class="toast-text" id="toastText">Removed</span>
