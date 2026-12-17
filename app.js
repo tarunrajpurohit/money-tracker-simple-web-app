@@ -137,6 +137,19 @@
   const emiMonthBarFill = document.getElementById("emiMonthBarFill");
   const emisList = document.getElementById("emisList");
   const emisEmptyState = document.getElementById("emisEmptyState");
+
+  // DOM references — EMI Calculator
+  const emiCalcToggleBtn = document.getElementById("emiCalcToggleBtn");
+  const emiCalcBody = document.getElementById("emiCalcBody");
+  const emiCalcPreviewLine = document.getElementById("emiCalcPreviewLine");
+  const emiCalcPrincipal = document.getElementById("emiCalcPrincipal");
+  const emiCalcRate = document.getElementById("emiCalcRate");
+  const emiCalcMonths = document.getElementById("emiCalcMonths");
+  const emiCalcMonthlyVal = document.getElementById("emiCalcMonthlyVal");
+  const emiCalcPrincipalBar = document.getElementById("emiCalcPrincipalBar");
+  const emiCalcPrincipalMeta = document.getElementById("emiCalcPrincipalMeta");
+  const emiCalcInterestMeta = document.getElementById("emiCalcInterestMeta");
+  const emiCalcSaveBtn = document.getElementById("emiCalcSaveBtn");
   const formError = document.getElementById("formError");
 
   const rowMenu = document.getElementById("rowMenu");
@@ -1585,6 +1598,8 @@
       emiMonthBarFill.style.transform = `scaleX(${monthRatio.toFixed(4)})`;
     }
 
+    renderEmiCalculator();
+
     emisList.textContent = "";
     if (emis.length === 0) {
       if (emisEmptyState) emisEmptyState.hidden = false;
@@ -1760,6 +1775,13 @@
       badge.textContent = "Paid";
       actions.appendChild(badge);
     } else {
+      const dueStatus = getEmiDueStatus(emi.dueDay);
+      if (dueStatus) {
+        const dueBadge = document.createElement("span");
+        dueBadge.className = "emi-badge " + dueStatus.cls;
+        dueBadge.textContent = dueStatus.text;
+        actions.appendChild(dueBadge);
+      }
       const payBtn = document.createElement("button");
       payBtn.type = "button";
       payBtn.className = "btn btn-primary btn-sm";
@@ -1777,7 +1799,22 @@
     menuBtn.appendChild(ICONS.more());
     menuBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      openRowMenu(menuBtn, [
+      const menuItems = [];
+      if (isPaidThisMonth) {
+        menuItems.push({
+          label: "Undo this month",
+          icon: ICONS.cancel,
+          onSelect: () => undoEmiPaid(emi.id)
+        });
+      }
+      if (!isCompleted) {
+        menuItems.push({
+          label: "Mark completed",
+          icon: ICONS.check,
+          onSelect: () => completeEmiEarly(emi.id)
+        });
+      }
+      menuItems.push(
         {
           label: "Edit",
           icon: ICONS.edit,
@@ -1792,7 +1829,8 @@
           danger: true,
           onSelect: () => deleteEmi(emi.id)
         }
-      ]);
+      );
+      openRowMenu(menuBtn, menuItems);
     });
     actions.appendChild(menuBtn);
 
@@ -1808,13 +1846,34 @@
     const meta = document.createElement("div");
     meta.className = "goal-meta";
     const countMeta = document.createElement("span");
-    countMeta.textContent = emi.paidMonths + " / " + emi.totalMonths + " months paid";
+    const finishText = isCompleted
+      ? " · Finished"
+      : " · Ends " + getEmiFinishLabel(remMonths, isPaidThisMonth);
+    countMeta.textContent = emi.paidMonths + " / " + emi.totalMonths + " months" + finishText;
     const pctMeta = document.createElement("span");
     pctMeta.textContent = pct + "%";
     meta.append(countMeta, pctMeta);
 
     card.append(top, track, meta);
     return card;
+  }
+
+  function getEmiDueStatus(dueDay) {
+    const now = new Date();
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const effectiveDue = Math.min(dueDay, lastDay);
+    const diff = effectiveDue - now.getDate();
+    if (diff === 0) return { text: "Due today", cls: "is-overdue" };
+    if (diff < 0) return { text: "Overdue", cls: "is-overdue" };
+    if (diff <= 3) return { text: "Due in " + diff + "d", cls: "is-soon" };
+    return null;
+  }
+
+  function getEmiFinishLabel(remMonths, isPaidThisMonth) {
+    const now = new Date();
+    const offset = isPaidThisMonth ? remMonths : Math.max(0, remMonths - 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    return end.toLocaleDateString(undefined, { month: "short", year: "numeric" });
   }
 
   function markEmiPaid(id) {
@@ -1827,6 +1886,121 @@
     saveEmis();
     renderAll();
     showInfoToast("EMI marked paid");
+  }
+
+  function undoEmiPaid(id) {
+    const emi = emis.find((x) => x.id === id);
+    if (!emi) return;
+    const currentMonth = todayIso().slice(0, 7);
+    if (emi.lastPaidMonth !== currentMonth) return;
+    emi.paidMonths = Math.max(0, emi.paidMonths - 1);
+    emi.lastPaidMonth = "";
+    emi.updatedAt = Date.now();
+    saveEmis();
+    renderAll();
+    showInfoToast("Marked unpaid for this month");
+  }
+
+  function completeEmiEarly(id) {
+    const emi = emis.find((x) => x.id === id);
+    if (!emi || emi.paidMonths >= emi.totalMonths) return;
+    const prevPaid = emi.paidMonths;
+    const prevLast = emi.lastPaidMonth;
+    emi.paidMonths = emi.totalMonths;
+    emi.lastPaidMonth = todayIso().slice(0, 7);
+    emi.updatedAt = Date.now();
+    saveEmis();
+    renderAll();
+    showInfoToast("EMI marked completed");
+    void prevPaid;
+    void prevLast;
+  }
+
+  function computeEmiDetails() {
+    const principal = Number.parseFloat(emiCalcPrincipal ? emiCalcPrincipal.value : "");
+    const rate = Number.parseFloat(emiCalcRate ? emiCalcRate.value : "");
+    const months = Number.parseInt(emiCalcMonths ? emiCalcMonths.value : "", 10);
+
+    if (!Number.isFinite(principal) || principal <= 0 || !Number.isFinite(months) || months < 1) {
+      return { valid: false, monthly: 0, principal: 0, interest: 0, months: 12 };
+    }
+    const safeRate = Number.isFinite(rate) && rate >= 0 ? rate : 0;
+    const monthlyRate = safeRate / 12 / 100;
+    let monthly = 0;
+    if (monthlyRate === 0) {
+      monthly = principal / months;
+    } else {
+      const pow = Math.pow(1 + monthlyRate, months);
+      monthly = (principal * monthlyRate * pow) / (pow - 1);
+    }
+    const totalPayable = monthly * months;
+    const interest = Math.max(0, totalPayable - principal);
+    return {
+      valid: true,
+      monthly: Math.round(monthly),
+      principal: Math.round(principal),
+      interest: Math.round(interest),
+      months
+    };
+  }
+
+  function renderEmiCalculator() {
+    if (!emiCalcPrincipal || !emiCalcRate || !emiCalcMonths) return;
+    const res = computeEmiDetails();
+    if (!res.valid) {
+      if (emiCalcMonthlyVal) emiCalcMonthlyVal.textContent = formatMoney(0) + " / mo";
+      if (emiCalcPrincipalMeta) emiCalcPrincipalMeta.textContent = "Principal: " + formatMoney(0);
+      if (emiCalcInterestMeta) emiCalcInterestMeta.textContent = "Interest: " + formatMoney(0);
+      if (emiCalcPrincipalBar) emiCalcPrincipalBar.style.transform = "scaleX(0)";
+      if (emiCalcPreviewLine) {
+        emiCalcPreviewLine.textContent = "Calculate monthly EMI and total interest";
+      }
+      return;
+    }
+
+    const total = res.principal + res.interest;
+    const ratio = total > 0 ? Math.min(1, res.principal / total) : 0;
+    if (emiCalcMonthlyVal) emiCalcMonthlyVal.textContent = formatMoney(res.monthly) + " / mo";
+    if (emiCalcPrincipalMeta) {
+      emiCalcPrincipalMeta.textContent = "Principal: " + formatMoney(res.principal);
+    }
+    if (emiCalcInterestMeta) {
+      emiCalcInterestMeta.textContent = "Interest: " + formatMoney(res.interest);
+    }
+    if (emiCalcPrincipalBar) emiCalcPrincipalBar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    if (emiCalcPreviewLine) {
+      emiCalcPreviewLine.textContent =
+        formatMoney(res.monthly) + " / mo for " + res.months + " mo";
+    }
+  }
+
+  if (emiCalcToggleBtn && emiCalcBody) {
+    emiCalcToggleBtn.addEventListener("click", () => {
+      const willOpen = emiCalcBody.hidden;
+      emiCalcBody.hidden = !willOpen;
+      emiCalcToggleBtn.textContent = willOpen ? "Hide" : "Open";
+      emiCalcToggleBtn.setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) renderEmiCalculator();
+    });
+  }
+
+  [emiCalcPrincipal, emiCalcRate, emiCalcMonths].forEach((input) => {
+    if (!input) return;
+    input.addEventListener("input", renderEmiCalculator);
+  });
+
+  if (emiCalcSaveBtn) {
+    emiCalcSaveBtn.addEventListener("click", () => {
+      const res = computeEmiDetails();
+      entryGroupInput.value = "";
+      entrySavedInput.value = "";
+      openSheet("emi");
+      if (res.valid) {
+        entryAmountInput.value = String(res.monthly);
+        if (emiMonthsInput) emiMonthsInput.value = String(res.months);
+        if (emiPaidInput) emiPaidInput.value = "0";
+      }
+    });
   }
 
   function deleteEmi(id) {
