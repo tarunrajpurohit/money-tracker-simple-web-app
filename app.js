@@ -4,6 +4,7 @@
   const STORAGE_KEY = "pocket_ledger_entries_v1";
   const EXPENSES_KEY = "pocket_ledger_expenses_v1";
   const GOALS_KEY = "pocket_ledger_goals_v1";
+  const EMIS_KEY = "pocket_ledger_emis_v1";
   const COLLAPSED_KEY = "pocket_ledger_collapsed_v1";
   const PIN_HASH_KEY = "pocket_ledger_pin_hash_v1";
   const BIOMETRIC_KEY = "pocket_ledger_biometric_v1";
@@ -18,6 +19,7 @@
   let entries = loadEntries();
   let expenses = loadExpenses();
   let goals = loadGoals();
+  let emis = loadEmis();
   let collapsedGroups = loadCollapsedGroups();
 
   let activeView = "home";
@@ -31,6 +33,7 @@
   let editingGroupKey = null;
   let editingExpenseId = null;
   let editingGoalId = null;
+  let editingEmiId = null;
   let addingGoalSavingsId = null;
 
   let lastDeleted = null;
@@ -41,6 +44,8 @@
 
   // DOM references — Navigation & Header
   const headerTitle = document.getElementById("headerTitle");
+  const navEmisBtn = document.getElementById("navEmisBtn");
+  const emiNavBadge = document.getElementById("emiNavBadge");
   const clearAllBtn = document.getElementById("clearAllBtn");
   const navItems = document.querySelectorAll(".nav-item");
   const navAddBtn = document.getElementById("navAddBtn");
@@ -48,7 +53,8 @@
     home: document.getElementById("viewHome"),
     backup: document.getElementById("viewBackup"),
     expenses: document.getElementById("viewExpenses"),
-    goals: document.getElementById("viewGoals")
+    goals: document.getElementById("viewGoals"),
+    emis: document.getElementById("viewEmis")
   };
 
   // DOM references — Home
@@ -139,7 +145,19 @@
   const entryNoteInput = document.getElementById("entryNote");
   const sheetSavedWrap = document.getElementById("sheetSavedWrap");
   const entrySavedInput = document.getElementById("entrySaved");
+  const sheetEmiExtras = document.getElementById("sheetEmiExtras");
+  const emiMonthsInput = document.getElementById("emiMonthsInput");
+  const emiPaidInput = document.getElementById("emiPaidInput");
+  const emiDueDayInput = document.getElementById("emiDueDayInput");
   const entryAmountInput = document.getElementById("entryAmount");
+
+  // DOM references — EMIs
+  const emiMonthlyTotalValue = document.getElementById("emiMonthlyTotalValue");
+  const emiRemainingTotalValue = document.getElementById("emiRemainingTotalValue");
+  const emiMonthStatusValue = document.getElementById("emiMonthStatusValue");
+  const emiMonthBarFill = document.getElementById("emiMonthBarFill");
+  const emisList = document.getElementById("emisList");
+  const emisEmptyState = document.getElementById("emisEmptyState");
   const formError = document.getElementById("formError");
 
   const rowMenu = document.getElementById("rowMenu");
@@ -300,6 +318,48 @@
       }));
   }
 
+  function sanitizeEmis(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .filter(
+        (item) =>
+          item &&
+          typeof item.title === "string" &&
+          item.title.trim() &&
+          typeof item.amount === "number" &&
+          Number.isFinite(item.amount) &&
+          item.amount > 0
+      )
+      .map((item) => {
+        const totalMonths =
+          Number.isFinite(item.totalMonths) && item.totalMonths >= 1
+            ? Math.min(480, Math.round(item.totalMonths))
+            : 12;
+        const paidMonths =
+          Number.isFinite(item.paidMonths) && item.paidMonths >= 0
+            ? Math.min(totalMonths, Math.round(item.paidMonths))
+            : 0;
+        const dueDay =
+          Number.isFinite(item.dueDay) && item.dueDay >= 1 && item.dueDay <= 31
+            ? Math.round(item.dueDay)
+            : 5;
+        return {
+          id: typeof item.id === "string" && item.id ? item.id : createId(),
+          title: item.title.trim().slice(0, 80),
+          amount: Math.round(item.amount * 100) / 100,
+          totalMonths,
+          paidMonths,
+          dueDay,
+          lastPaidMonth:
+            typeof item.lastPaidMonth === "string" && /^\d{4}-\d{2}$/.test(item.lastPaidMonth)
+              ? item.lastPaidMonth
+              : "",
+          createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+          updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now()
+        };
+      });
+  }
+
   function loadJson(key) {
     try {
       const raw = localStorage.getItem(key);
@@ -339,6 +399,14 @@
 
   function saveGoals() {
     saveJson(GOALS_KEY, goals);
+  }
+
+  function loadEmis() {
+    return sanitizeEmis(loadJson(EMIS_KEY));
+  }
+
+  function saveEmis() {
+    saveJson(EMIS_KEY, emis);
   }
 
   function loadCollapsedGroups() {
@@ -464,7 +532,8 @@
     home: "Pocket Ledger",
     backup: "Import / Export",
     expenses: "Expenses",
-    goals: "Goals"
+    goals: "Goals",
+    emis: "EMIs"
   };
 
   function updateClearButton() {
@@ -475,6 +544,7 @@
     if (activeView === "home") clearAllBtn.hidden = entries.length === 0;
     else if (activeView === "expenses") clearAllBtn.hidden = expenses.length === 0;
     else if (activeView === "goals") clearAllBtn.hidden = goals.length === 0;
+    else if (activeView === "emis") clearAllBtn.hidden = emis.length === 0;
     else clearAllBtn.hidden = true;
   }
 
@@ -494,10 +564,22 @@
       else btn.removeAttribute("aria-current");
     });
 
+    if (navEmisBtn) {
+      const isEmis = view === "emis";
+      navEmisBtn.classList.toggle("is-active", isEmis);
+      navEmisBtn.setAttribute("aria-pressed", String(isEmis));
+    }
+
     headerTitle.textContent = VIEW_TITLES[view] || "Pocket Ledger";
     updateClearButton();
 
     if (view === "backup") renderBackupMeta();
+  }
+
+  if (navEmisBtn) {
+    navEmisBtn.addEventListener("click", () => {
+      setActiveView(activeView === "emis" ? "home" : "emis");
+    });
   }
 
   navItems.forEach((btn) => {
@@ -570,7 +652,7 @@
   }
 
   function setSheetMode(mode) {
-    sheetMode = ["own", "debt", "expense", "goal"].includes(mode) ? mode : "own";
+    sheetMode = ["own", "debt", "expense", "goal", "emi"].includes(mode) ? mode : "own";
     modeSwitchButtons.forEach((b) => {
       const active = b.dataset.mode === sheetMode;
       b.classList.toggle("is-active", active);
@@ -581,13 +663,22 @@
       sheetTitle.textContent = "New goal";
       sheetGroupWrap.hidden = true;
       if (sheetLedgerExtras) sheetLedgerExtras.hidden = true;
+      if (sheetEmiExtras) sheetEmiExtras.hidden = true;
       sheetSavedWrap.hidden = false;
       entryAmountInput.placeholder = "Target";
+    } else if (sheetMode === "emi") {
+      sheetTitle.textContent = "New EMI";
+      sheetGroupWrap.hidden = true;
+      if (sheetLedgerExtras) sheetLedgerExtras.hidden = true;
+      if (sheetEmiExtras) sheetEmiExtras.hidden = false;
+      sheetSavedWrap.hidden = true;
+      entryAmountInput.placeholder = "Monthly EMI";
     } else if (sheetMode === "expense") {
       sheetTitle.textContent = "New expense";
       sheetGroupWrap.hidden = false;
       entryGroupInput.placeholder = "Category";
       if (sheetLedgerExtras) sheetLedgerExtras.hidden = true;
+      if (sheetEmiExtras) sheetEmiExtras.hidden = true;
       sheetSavedWrap.hidden = true;
       entryAmountInput.placeholder = "Amount";
     } else {
@@ -595,6 +686,7 @@
       sheetGroupWrap.hidden = false;
       entryGroupInput.placeholder = "Group";
       if (sheetLedgerExtras) sheetLedgerExtras.hidden = false;
+      if (sheetEmiExtras) sheetEmiExtras.hidden = true;
       sheetSavedWrap.hidden = true;
       entryAmountInput.placeholder = "Amount";
     }
@@ -615,6 +707,8 @@
       setSheetMode("expense");
     } else if (activeView === "goals") {
       setSheetMode("goal");
+    } else if (activeView === "emis") {
+      setSheetMode("emi");
     } else {
       setSheetMode("own");
     }
@@ -714,6 +808,29 @@
       });
       saveGoals();
       if (activeView !== "goals") setActiveView("goals");
+    } else if (sheetMode === "emi") {
+      const monthsRaw = Number.parseInt(emiMonthsInput ? emiMonthsInput.value : "", 10);
+      const paidRaw = Number.parseInt(emiPaidInput ? emiPaidInput.value : "", 10);
+      const dueRaw = Number.parseInt(emiDueDayInput ? emiDueDayInput.value : "", 10);
+      const totalMonths = Number.isFinite(monthsRaw) && monthsRaw >= 1 ? Math.min(480, monthsRaw) : 12;
+      const paidMonths =
+        Number.isFinite(paidRaw) && paidRaw >= 0 ? Math.min(totalMonths, paidRaw) : 0;
+      const dueDay =
+        Number.isFinite(dueRaw) && dueRaw >= 1 && dueRaw <= 31 ? dueRaw : 5;
+
+      emis.unshift({
+        id: createId(),
+        title,
+        amount: cleanAmount,
+        totalMonths,
+        paidMonths,
+        dueDay,
+        lastPaidMonth: "",
+        createdAt: now,
+        updatedAt: now
+      });
+      saveEmis();
+      if (activeView !== "emis") setActiveView("emis");
     } else if (sheetMode === "expense") {
       const category = normalizeText(entryGroupInput.value);
       expenses.unshift({
@@ -758,6 +875,9 @@
     entrySavedInput.value = "";
     if (entryDueDateInput) entryDueDateInput.value = "";
     if (entryNoteInput) entryNoteInput.value = "";
+    if (emiMonthsInput) emiMonthsInput.value = "";
+    if (emiPaidInput) emiPaidInput.value = "";
+    if (emiDueDayInput) emiDueDayInput.value = "";
     renderAll();
     closeSheet();
   });
@@ -1856,16 +1976,326 @@
     input.addEventListener("input", renderSipPlanner);
   });
 
-  if (sipCreateGoalBtn) {
-    sipCreateGoalBtn.addEventListener("click", () => {
-      const target = Number.parseFloat(sipTargetInput ? sipTargetInput.value : "");
-      entryGroupInput.value = "";
-      entrySavedInput.value = "";
-      openSheet("goal");
-      if (Number.isFinite(target) && target > 0) {
-        entryAmountInput.value = String(Math.round(target));
+    if (sipCreateGoalBtn) {
+      sipCreateGoalBtn.addEventListener("click", () => {
+        const target = Number.parseFloat(sipTargetInput ? sipTargetInput.value : "");
+        entryGroupInput.value = "";
+        entrySavedInput.value = "";
+        openSheet("goal");
+        if (Number.isFinite(target) && target > 0) {
+          entryAmountInput.value = String(Math.round(target));
+        }
+      });
+    }
+
+  // EMIs Logic
+  function formatOrdinalDay(day) {
+    const mod100 = day % 100;
+    if (mod100 >= 11 && mod100 <= 13) return day + "th";
+    const mod10 = day % 10;
+    if (mod10 === 1) return day + "st";
+    if (mod10 === 2) return day + "nd";
+    if (mod10 === 3) return day + "rd";
+    return day + "th";
+  }
+
+  function renderEmis() {
+    if (!emisList || !emiMonthlyTotalValue) return;
+    const currentMonth = todayIso().slice(0, 7);
+    let monthlyTotal = 0;
+    let remainingTotal = 0;
+    let activeCount = 0;
+    let paidThisMonthCount = 0;
+
+    for (const emi of emis) {
+      const remMonths = Math.max(0, emi.totalMonths - emi.paidMonths);
+      if (remMonths > 0) {
+        monthlyTotal += emi.amount;
+        remainingTotal += emi.amount * remMonths;
+        activeCount += 1;
+        if (emi.lastPaidMonth === currentMonth) paidThisMonthCount += 1;
       }
+    }
+
+    emiMonthlyTotalValue.textContent = formatMoney(monthlyTotal);
+    emiRemainingTotalValue.textContent = formatMoney(remainingTotal);
+    emiMonthStatusValue.textContent = paidThisMonthCount + " / " + activeCount;
+
+    const monthRatio = activeCount > 0 ? Math.min(1, paidThisMonthCount / activeCount) : 0;
+    if (emiMonthBarFill) {
+      emiMonthBarFill.style.transform = `scaleX(${monthRatio.toFixed(4)})`;
+    }
+
+    if (emiNavBadge) {
+      const dueCount = activeCount - paidThisMonthCount;
+      emiNavBadge.hidden = dueCount <= 0;
+      emiNavBadge.textContent = String(dueCount);
+    }
+
+    emisList.textContent = "";
+    if (emis.length === 0) {
+      if (emisEmptyState) emisEmptyState.hidden = false;
+      return;
+    }
+
+    if (emisEmptyState) emisEmptyState.hidden = true;
+    for (const emi of emis) {
+      emisList.appendChild(buildEmiCard(emi, currentMonth));
+    }
+  }
+
+  function buildEmiCard(emi, currentMonth) {
+    const card = document.createElement("article");
+    card.className = "card goal-card";
+
+    if (editingEmiId === emi.id) {
+      const row1 = document.createElement("div");
+      row1.className = "goal-inline-row";
+      const titleInput = document.createElement("input");
+      titleInput.type = "text";
+      titleInput.className = "edit-input";
+      titleInput.value = emi.title;
+      titleInput.maxLength = 80;
+      titleInput.setAttribute("aria-label", "EMI title");
+      row1.appendChild(titleInput);
+
+      const row2 = document.createElement("div");
+      row2.className = "goal-inline-row";
+      const amountInput = document.createElement("input");
+      amountInput.type = "number";
+      amountInput.className = "edit-input input-mono";
+      amountInput.value = String(emi.amount);
+      amountInput.step = "any";
+      amountInput.min = "0.01";
+      amountInput.placeholder = "Monthly EMI";
+
+      const monthsInput = document.createElement("input");
+      monthsInput.type = "number";
+      monthsInput.className = "edit-input input-mono";
+      monthsInput.value = String(emi.totalMonths);
+      monthsInput.min = "1";
+      monthsInput.max = "480";
+      monthsInput.placeholder = "Months";
+
+      const paidInput = document.createElement("input");
+      paidInput.type = "number";
+      paidInput.className = "edit-input input-mono";
+      paidInput.value = String(emi.paidMonths);
+      paidInput.min = "0";
+      paidInput.max = "480";
+      paidInput.placeholder = "Paid";
+
+      const dueInput = document.createElement("input");
+      dueInput.type = "number";
+      dueInput.className = "edit-input input-mono";
+      dueInput.value = String(emi.dueDay);
+      dueInput.min = "1";
+      dueInput.max = "31";
+      dueInput.placeholder = "Day";
+
+      row2.append(amountInput, monthsInput, paidInput, dueInput);
+
+      const row3 = document.createElement("div");
+      row3.className = "goal-inline-actions";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-secondary";
+      cancelBtn.textContent = "Cancel";
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn btn-primary";
+      saveBtn.textContent = "Save";
+
+      const commit = () => {
+        const nextTitle = titleInput.value.trim();
+        const nextAmount = Number.parseFloat(amountInput.value);
+        const nextMonths = Number.parseInt(monthsInput.value, 10);
+        const nextPaid = Number.parseInt(paidInput.value, 10);
+        const nextDue = Number.parseInt(dueInput.value, 10);
+
+        titleInput.classList.toggle("is-invalid", !nextTitle);
+        amountInput.classList.toggle("is-invalid", !Number.isFinite(nextAmount) || nextAmount <= 0);
+        if (!nextTitle) {
+          titleInput.focus();
+          return;
+        }
+        if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+          amountInput.focus();
+          return;
+        }
+
+        const target = emis.find((x) => x.id === emi.id);
+        if (target) {
+          target.title = nextTitle;
+          target.amount = Math.round(nextAmount * 100) / 100;
+          target.totalMonths =
+            Number.isFinite(nextMonths) && nextMonths >= 1 ? Math.min(480, nextMonths) : 12;
+          target.paidMonths =
+            Number.isFinite(nextPaid) && nextPaid >= 0
+              ? Math.min(target.totalMonths, nextPaid)
+              : 0;
+          target.dueDay =
+            Number.isFinite(nextDue) && nextDue >= 1 && nextDue <= 31 ? nextDue : 5;
+          target.updatedAt = Date.now();
+          saveEmis();
+        }
+        editingEmiId = null;
+        renderAll();
+      };
+
+      const cancel = () => {
+        editingEmiId = null;
+        renderEmis();
+      };
+
+      saveBtn.addEventListener("click", commit);
+      cancelBtn.addEventListener("click", cancel);
+      [titleInput, amountInput, monthsInput, paidInput, dueInput].forEach((inp) => {
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            cancel();
+          }
+        });
+      });
+
+      row3.append(cancelBtn, saveBtn);
+      card.append(row1, row2, row3);
+      requestAnimationFrame(() => titleInput.focus());
+      return card;
+    }
+
+    const remMonths = Math.max(0, emi.totalMonths - emi.paidMonths);
+    const isCompleted = remMonths === 0;
+    const isPaidThisMonth = !isCompleted && emi.lastPaidMonth === currentMonth;
+    const pct = emi.totalMonths > 0 ? Math.min(100, Math.round((emi.paidMonths / emi.totalMonths) * 100)) : 0;
+
+    const top = document.createElement("div");
+    top.className = "goal-card-top";
+
+    const info = document.createElement("div");
+    info.className = "goal-info";
+    const titleEl = document.createElement("div");
+    titleEl.className = "goal-title";
+    titleEl.textContent = emi.title;
+
+    const subEl = document.createElement("div");
+    subEl.className = "goal-amounts";
+    subEl.textContent =
+      formatMoney(emi.amount) +
+      " / mo · Due " +
+      formatOrdinalDay(emi.dueDay) +
+      " · " +
+      formatMoney(emi.amount * remMonths) +
+      " left";
+    info.append(titleEl, subEl);
+
+    const actions = document.createElement("div");
+    actions.className = "goal-actions";
+
+    if (isCompleted) {
+      const badge = document.createElement("span");
+      badge.className = "emi-badge is-paid";
+      badge.textContent = "Completed";
+      actions.appendChild(badge);
+    } else if (isPaidThisMonth) {
+      const badge = document.createElement("span");
+      badge.className = "emi-badge is-paid";
+      badge.textContent = "Paid";
+      actions.appendChild(badge);
+    } else {
+      const payBtn = document.createElement("button");
+      payBtn.type = "button";
+      payBtn.className = "btn btn-primary btn-sm";
+      payBtn.textContent = "Mark Paid";
+      payBtn.addEventListener("click", () => markEmiPaid(emi.id));
+      actions.appendChild(payBtn);
+    }
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "icon-btn";
+    menuBtn.title = "Actions";
+    menuBtn.setAttribute("aria-label", "Actions for " + emi.title);
+    menuBtn.setAttribute("aria-haspopup", "menu");
+    menuBtn.appendChild(ICONS.more());
+    menuBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openRowMenu(menuBtn, [
+        {
+          label: "Edit",
+          icon: ICONS.edit,
+          onSelect: () => {
+            editingEmiId = emi.id;
+            renderEmis();
+          }
+        },
+        {
+          label: "Delete",
+          icon: ICONS.trash,
+          danger: true,
+          onSelect: () => deleteEmi(emi.id)
+        }
+      ]);
     });
+    actions.appendChild(menuBtn);
+
+    top.append(info, actions);
+
+    const track = document.createElement("div");
+    track.className = "balance-bar-track";
+    const fill = document.createElement("div");
+    fill.className = "balance-bar-own";
+    fill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+    track.appendChild(fill);
+
+    const meta = document.createElement("div");
+    meta.className = "goal-meta";
+    const countMeta = document.createElement("span");
+    countMeta.textContent = emi.paidMonths + " / " + emi.totalMonths + " months paid";
+    const pctMeta = document.createElement("span");
+    pctMeta.textContent = pct + "%";
+    meta.append(countMeta, pctMeta);
+
+    card.append(top, track, meta);
+    return card;
+  }
+
+  function markEmiPaid(id) {
+    const emi = emis.find((x) => x.id === id);
+    if (!emi || emi.paidMonths >= emi.totalMonths) return;
+    const currentMonth = todayIso().slice(0, 7);
+    emi.paidMonths = Math.min(emi.totalMonths, emi.paidMonths + 1);
+    emi.lastPaidMonth = currentMonth;
+    emi.updatedAt = Date.now();
+    saveEmis();
+
+    const now = Date.now();
+    expenses.unshift({
+      id: createId(),
+      title: emi.title + " (EMI)",
+      category: "Bills",
+      amount: emi.amount,
+      date: todayIso(),
+      createdAt: now,
+      updatedAt: now
+    });
+    saveExpenses();
+    renderAll();
+    showInfoToast("EMI paid & logged to Expenses");
+  }
+
+  function deleteEmi(id) {
+    const index = emis.findIndex((item) => item.id === id);
+    if (index === -1) return;
+    const [removed] = emis.splice(index, 1);
+    if (editingEmiId === id) editingEmiId = null;
+    saveEmis();
+    renderAll();
+    showUndoToast("Removed", { kind: "emi", item: removed, index });
   }
 
   function buildGoalCard(goal) {
@@ -2141,7 +2571,8 @@
         theme: themeChoice,
         entries,
         expenses,
-        goals
+        goals,
+        emis
       },
       null,
       2
@@ -2218,7 +2649,14 @@
 
   function renderBackupMeta() {
     backupSummaryMeta.textContent =
-      entries.length + " ledger · " + expenses.length + " expenses · " + goals.length + " goals";
+      entries.length +
+      " ledger · " +
+      expenses.length +
+      " expenses · " +
+      goals.length +
+      " goals · " +
+      emis.length +
+      " EMIs";
   }
 
   function setBackupStatus(message, isError = false) {
@@ -2385,6 +2823,7 @@
     let inEntries = [];
     let inExpenses = [];
     let inGoals = [];
+    let inEmis = [];
 
     if (trimmed.startsWith("{")) {
       try {
@@ -2396,6 +2835,7 @@
         inEntries = sanitizeEntries(parsed.entries);
         inExpenses = sanitizeExpenses(parsed.expenses);
         inGoals = sanitizeGoals(parsed.goals);
+        inEmis = sanitizeEmis(parsed.emis);
         if (importMode === "replace") {
           if (typeof parsed.currency === "string") {
             currencySymbol = parsed.currency;
@@ -2411,7 +2851,7 @@
         return;
       }
 
-      if (inEntries.length + inExpenses.length + inGoals.length === 0) {
+      if (inEntries.length + inExpenses.length + inGoals.length + inEmis.length === 0) {
         setBackupStatus("No valid items in JSON backup", true);
         return;
       }
@@ -2486,6 +2926,7 @@
       entries = inEntries;
       expenses = inExpenses;
       goals = inGoals;
+      if (inEmis.length > 0) emis = inEmis;
     } else {
       entries = mergeByKey(
         entries,
@@ -2498,11 +2939,13 @@
         (x) => x.title.toLowerCase() + "|" + (x.category || "").toLowerCase() + "|" + (x.date || "")
       );
       goals = mergeByKey(goals, inGoals, (x) => x.title.toLowerCase());
+      emis = mergeByKey(emis, inEmis, (x) => x.title.toLowerCase());
     }
 
     saveEntries();
     saveExpenses();
     saveGoals();
+    saveEmis();
     renderAll();
     importTextarea.value = "";
     setBackupStatus(
@@ -2562,6 +3005,12 @@
     } else if (lastDeleted.kind === "goals") {
       goals = lastDeleted.items;
       saveGoals();
+    } else if (lastDeleted.kind === "emi") {
+      emis.splice(Math.min(lastDeleted.index, emis.length), 0, lastDeleted.item);
+      saveEmis();
+    } else if (lastDeleted.kind === "emis") {
+      emis = lastDeleted.items;
+      saveEmis();
     }
 
     lastDeleted = null;
@@ -2608,6 +3057,13 @@
       saveGoals();
       renderAll();
       showUndoToast("Cleared", { kind: "goals", items: snapshot });
+    } else if (activeView === "emis") {
+      const snapshot = emis.slice();
+      emis = [];
+      editingEmiId = null;
+      saveEmis();
+      renderAll();
+      showUndoToast("Cleared", { kind: "emis", items: snapshot });
     }
   });
 
@@ -2616,6 +3072,7 @@
     renderTable();
     renderExpenses();
     renderGoals();
+    renderEmis();
     renderBackupMeta();
     renderSuggestions();
     updateClearButton();

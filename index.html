@@ -25,6 +25,10 @@
       </div>
 
       <div class="topbar-actions">
+        <button type="button" id="navEmisBtn" class="btn btn-ghost topbar-emi-btn" aria-pressed="false">
+          <span>EMIs</span>
+          <span class="emi-nav-badge" id="emiNavBadge" hidden>0</span>
+        </button>
         <button type="button" id="clearAllBtn" class="btn btn-ghost" hidden>Clear</button>
       </div>
     </header>
@@ -340,6 +344,39 @@
           <p class="empty-title">No goals yet</p>
         </div>
       </div>
+
+      <!-- EMIS VIEW -->
+      <div class="tab-view" id="viewEmis" data-view="emis" hidden>
+        <section class="card summary-card" aria-label="EMI overview">
+          <div class="summary-top">
+            <div class="stat-block">
+              <span class="stat-label">Monthly EMI</span>
+              <div class="net-figure text-debt" id="emiMonthlyTotalValue">0</div>
+            </div>
+
+            <div class="summary-pair">
+              <div class="pair-item">
+                <span class="pair-label">Remaining</span>
+                <span class="pair-figure" id="emiRemainingTotalValue">0</span>
+              </div>
+              <div class="pair-item">
+                <span class="pair-label">This month</span>
+                <span class="pair-figure text-own" id="emiMonthStatusValue">0 / 0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="balance-bar-track" aria-label="EMIs paid this month">
+            <div class="balance-bar-own" id="emiMonthBarFill"></div>
+          </div>
+        </section>
+
+        <section class="goals-list" id="emisList" aria-label="EMIs list"></section>
+
+        <div class="card empty-state" id="emisEmptyState" hidden>
+          <p class="empty-title">No EMIs yet</p>
+        </div>
+      </div>
     </main>
   </div>
 
@@ -372,6 +409,9 @@
         </button>
         <button type="button" class="type-option" data-mode="goal" role="radio" aria-checked="false">
           <span>Goal</span>
+        </button>
+        <button type="button" class="type-option" data-mode="emi" role="radio" aria-checked="false">
+          <span>EMI</span>
         </button>
       </div>
 
@@ -436,6 +476,42 @@
           step="any"
           min="0"
           inputmode="decimal"
+        >
+      </div>
+
+      <div class="field-group field-emi-extras" id="sheetEmiExtras" hidden>
+        <input
+          type="number"
+          id="emiMonthsInput"
+          class="input-control input-mono"
+          placeholder="Months (12)"
+          min="1"
+          max="480"
+          step="1"
+          inputmode="numeric"
+          aria-label="Total months"
+        >
+        <input
+          type="number"
+          id="emiPaidInput"
+          class="input-control input-mono"
+          placeholder="Paid (0)"
+          min="0"
+          max="480"
+          step="1"
+          inputmode="numeric"
+          aria-label="Paid months"
+        >
+        <input
+          type="number"
+          id="emiDueDayInput"
+          class="input-control input-mono"
+          placeholder="Due day (5)"
+          min="1"
+          max="31"
+          step="1"
+          inputmode="numeric"
+          aria-label="Due day of month"
         >
       </div>
 
